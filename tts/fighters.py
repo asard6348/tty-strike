@@ -176,6 +176,9 @@ class Fighter:
         self.recoil = 0.0
         self.land_t = 0
         self.land_total = 1
+        self.getup_t = 0
+        self.getup_total = 1
+        self.atk_strike = 1
         self.punch_side = 0
         self.swing_ang = 0.0
         self.prev_seg = None
@@ -783,13 +786,13 @@ class Fighter:
             self.coyote = 0
             vy = 0.0
             if it['jump_held']:
-                vy = CLK.v(0.3)
+                vy = CLK.v(0.6)
             elif it['down']:
-                vy = -CLK.v(0.3)
+                vy = -CLK.v(0.6)
             lx = self.lad[0]
             cx = self.center()[0]
             self.set_vel(clamp((lx - cx) * 0.2, -0.2, 0.2) + mv * CLK.v(0.05), vy)
-            self.phase += abs(vy) * 0.9
+            self.phase += abs(vy) * 0.6
             self.climb_dir = 1 if vy > 0 else -1 if vy < 0 else getattr(self, 'climb_dir', 1)
             return
         if self.grounded:
@@ -1067,6 +1070,8 @@ class Fighter:
         airborne = not self.grounded and (self.gnd_t > 4 or self.vy_est > CLK.v(0.25))
         if self.land_t > 0:
             self.land_t -= 1
+        if self.getup_t > 0:
+            self.getup_t -= 1
         self.recoil *= 0.8
         P = anim.compute(self, phi, aimface, stunned, crouched, airborne)
         self.lean += (P['lean'] - self.lean) * P['follow']
@@ -1207,7 +1212,7 @@ class Fighter:
             self.atk_t -= 1
             total = self.atk_total
             frame = total - self.atk_t
-            if frame == max(1, int(total * 0.45)):
+            if frame == self.atk_strike:
                 self.melee_strike()
             if self.atk_t == 0:
                 self.atk_kind = None
@@ -1223,11 +1228,11 @@ class Fighter:
         if it['grenade']:
             self.throw_nade(phi)
         if it['kick'] and self.cool == 0:
-            self.begin_melee('kick', 'kick', 0.38, 0.28)
+            self.begin_melee('kick', 'kick', 1.15, 0.62)
             return
         w = self.w
         kind = w['kind']
-        wants = it['atk'] if (kind == 'gun' and w.get('auto')) else it['atk_edge']
+        wants = it['atk'] if (kind == 'gun' and w.get('auto')) or kind == 'fist' else it['atk_edge']
         if kind == 'thrown':
             if it['atk_edge']:
                 self.throw_nade(phi)
@@ -1245,6 +1250,7 @@ class Fighter:
         self.atk_kind = anim
         self.atk_total = max(4, CLK.sec(dur))
         self.atk_t = self.atk_total
+        self.atk_strike = max(1, int(self.atk_total * (0.58 if anim == 'kick' else 0.45)))
         self.cool = CLK.sec(rate)
         self.atk_hit = set()
         if anim == 'punch':
@@ -1831,7 +1837,9 @@ class Fighter:
         self.tilt = 0
         self.leave_ragdoll()
         self.rag_t = 0
-        self.stun(0.4)
+        self.getup_total = max(2, CLK.sec(0.5))
+        self.getup_t = self.getup_total
+        self.stun(0.5)
 
     def track_fall(self):
         if self.ledge is not None:

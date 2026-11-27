@@ -70,7 +70,7 @@ class Brain:
                     best, bd = o, d
         if best is not None:
             if self.target is not best:
-                self.react = CLK.sec(rnd(0.8, 1.6) if f.team == 1 else rnd(0.2, 0.45))
+                self.react = CLK.sec(rnd(0.25, 0.5) if f.team == 1 else rnd(0.2, 0.45))
             self.target = best
             self.seen_t = game.tick
             self.last_seen = best.center()
@@ -82,7 +82,7 @@ class Brain:
             self.target = attacker
             self.seen_t = f.game.tick
             self.last_seen = attacker.center()
-            self.react = CLK.sec(0.7 if f.team == 1 else 0.3)
+            self.react = CLK.sec(0.2 if f.team == 1 else 0.3)
 
     # ------------------------------------------------------------ MAIN
     def think(self, f):

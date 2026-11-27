@@ -507,7 +507,7 @@ class Combat:
                 if wdef.get('stun') and not f.dead:
                     f.stun(wdef['stun'])
                 if not f.dead and f.fig is not None and force > 1.4:
-                    f.go_ragdoll(rnd(0.7, 1.3))
+                    f.go_ragdoll(rnd(0.3, 0.55))
                 hits += 1
             elif tk == 'prop':
                 if getattr(o, 'physics', None) is None:

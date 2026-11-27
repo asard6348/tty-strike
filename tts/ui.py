@@ -614,6 +614,12 @@ class Menu:
         return 1 if x >= edge - ft.width('[X]', self.font) - 1 else 0
 
     def mouse(self, x, y, ev, btn_=0):
+        if ev == 'wheel':
+            if self.editing is not None or not self.items or not btn_:
+                return True
+            self.move(-1 if btn_ > 0 else 1)
+            self.sfx.play('ui_move', 0.4, gap=0.05)
+            return True
         i = self.row_at(x, y)
         if i is None:
             return False

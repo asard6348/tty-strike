@@ -11,7 +11,7 @@ def _g(**kw):
 
 
 WEAPONS = {
-    'fists': dict(name='Fists', kind='fist', slot='melee', dmg=8, rate=0.3, reach=3, cut=0, force=1.0, sprite=''),
+    'fists': dict(name='Fists', kind='fist', slot='melee', dmg=8, rate=0.2, reach=3, cut=0, force=1.0, sprite=''),
     'knife': dict(name='Combat Knife', kind='melee', slot='melee', dmg=15, rate=0.26, reach=4, cut=1, force=0.6,
                   sfx='slash', sprite='██', color=(210, 230, 255), blade=True, stun=0),
     'baton': dict(name='Shock Baton', kind='melee', slot='melee', dmg=11, rate=0.34, reach=5, cut=0, force=1.1,

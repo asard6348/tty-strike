@@ -391,7 +391,7 @@ def build_start(lvl, rng, cx, ground, allies=0):
     for wx in range(cx - 24, cx + 25, 12):
         g.rect(wx, top, wx + 2, top, 'glass')
     for px_ in (cx - 40, cx + 40):
-        g.rect(px_, ground - 11, px_, ground - 3, 'metal')
+        g.rect(px_ - 1, ground - 11, px_ + 1, ground - 3, 'metal')
         prop(lvl, 'lamp', px_, ground - 11)
     for sx in (cx - 30, cx + 29):
         g.rect(sx, top + 6, sx + 1, ground - 3, 'strut')

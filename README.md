@@ -49,12 +49,12 @@ shading the ground with a character ramp instead of colour.
 
 | Action | Key |
 |---|---|
-| Move / jump / climb up | A D / W or Space |
+| Move / jump / climb up (ladders are climbed fast) | A D / W or Space |
 | Crouch, slide (crouch while running), climb down | S |
 | Ledge climb | jump at an edge while holding A or D toward it; S lets go |
 | Wall jump | press jump in the air while touching a wall |
-| Attack / fire | LMB or F |
-| Kick | C or MMB |
+| Attack / fire (hold to throw rapid punches with fists) | LMB or F |
+| Kick (the leg winds back before it strikes, and the recovery is slow) | C or MMB |
 | Parry / block (tap right before a melee hit for a perfect parry) | RMB or L |
 | Reload | R |
 | Use, pick up, rescue, extract | E |

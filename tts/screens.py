@@ -302,6 +302,12 @@ class MainMenu:
             if ev == 'click' and x < self.panel.x - 3:
                 self.close_panel()
             return
+        if ev == 'wheel':
+            if data:
+                self.sel = (self.sel + (-1 if data > 0 else 1)) % len(self.BUTTONS)
+                self.sfx.play('ui_move', 0.6)
+                self.refresh_buttons()
+            return
         for i, o in enumerate(self.btns):
             if o.sy <= y < o.sy + self.btn_h and o.sx - 4 <= x < o.sx + self.btn_w:
                 if ev == 'move' and self.sel != i:

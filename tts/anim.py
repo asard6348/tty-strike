@@ -12,10 +12,18 @@ PUNCH = [
 
 KICK = [
     (0.00, dict(lean=0, head=0, kth=4, ksh=6, pth=-4, psh=6, af=25, ab=25)),
-    (0.26, dict(lean=-7, head=3, kth=64, ksh=104, pth=-6, psh=20, af=62, ab=-38)),
-    (0.45, dict(lean=-28, head=9, kth=92, ksh=4, pth=-4, psh=24, af=104, ab=-74)),
-    (0.66, dict(lean=-22, head=7, kth=86, ksh=8, pth=-4, psh=26, af=96, ab=-66)),
+    (0.30, dict(lean=14, head=-4, kth=-40, ksh=84, pth=10, psh=18, af=-20, ab=70)),
+    (0.42, dict(lean=12, head=-3, kth=-44, ksh=92, pth=12, psh=20, af=-26, ab=76)),
+    (0.58, dict(lean=-28, head=9, kth=92, ksh=4, pth=-4, psh=24, af=104, ab=-74)),
+    (0.76, dict(lean=-22, head=7, kth=86, ksh=8, pth=-4, psh=26, af=96, ab=-66)),
     (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
+]
+
+GETUP = [
+    (0.00, dict(lean=48, head=26, lth=96, lsh=118, rth=54, rsh=96, la=-34, ra=-74)),
+    (0.35, dict(lean=40, head=20, lth=100, lsh=112, rth=72, rsh=88, la=24, ra=-20)),
+    (0.70, dict(lean=22, head=10, lth=58, lsh=64, rth=40, rsh=54, la=52, ra=40)),
+    (1.00, dict(lean=0, head=0, lth=4, lsh=6, rth=-4, rsh=6, la=25, ra=25)),
 ]
 
 SWING = [
@@ -96,6 +104,16 @@ def attack_pose(f, F, P, t):
         P['rthigh'], P['rshin'] = -F * k['bth'], F * k['bsh']
     P['lean'] = F * k['lean']
     P['head'] = F * k['head']
+
+
+def getup_pose(f, F, P):
+    k = keyframes(GETUP, 1.0 - f.getup_t / float(f.getup_total))
+    set_legs(P, F, {'lthigh': -k['lth'], 'rthigh': -k['rth'], 'lshin': k['lsh'], 'rshin': k['rsh']})
+    arms_fwd(P, F, k['la'], k['ra'])
+    P['lean'] = F * k['lean']
+    P['head'] = F * k['head']
+    P['follow'] = 0.5
+    P['limb_w'] = 1.0
 
 
 def locomotion(f, F, phi, P, crouched, airborne, stunned):
@@ -246,6 +264,9 @@ def compute(f, phi, F, stunned, crouched, airborne):
     if f.atk_t > 0 and f.atk_kind in ('punch', 'kick', 'swing'):
         t = 1.0 - f.atk_t / float(f.atk_total)
         attack_pose(f, F, P, t)
+        return P
+    if f.getup_t > 0 and not f.scaling:
+        getup_pose(f, F, P)
         return P
     locomotion(f, F, phi, P, crouched, airborne, stunned)
     adapt_legs(f, F, P, crouched, airborne, stunned)
