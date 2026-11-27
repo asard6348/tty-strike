@@ -4,6 +4,7 @@ import random
 from .config import cfg, THEMES, THEME_ORDER, BIOMES, SLOTS, slot_meta, delete_slot
 from .data import FIGHTERS, TIPS, CREDITS, WEAPONS
 from .fighters import make_parts, snap_fig, CYCLES
+from ttyengine import __version__ as ENGINE_VERSION
 from . import figtext as ft
 from . import term
 from .term import COLOR_MODES, CHARSETS
@@ -73,7 +74,7 @@ class MainMenu:
         for i in range(Hh):
             ui.add(px('█'), (40 + (i % 4) * 2 - 4 + (Hh - i) // 3) // PX * PX, i, fg=rgb(th['alt'], 0.9), z=-19, alpha=0.4)
         self.build_main()
-        ver = 'v0.1 . TTY Engine'
+        ver = f'tty-engine {ENGINE_VERSION}'
         self.ver = ui.add(ver, max(0, W - ft.width(ver, ft.S) - 2), 0, fg=tint('dim2'), z=50, font=ft.S)
         self.build_showcase()
         self.refresh_stats()
@@ -421,7 +422,7 @@ class MainMenu:
             return self.multi_items(mp['mode']), 'Multiplayer'
         slot_kind = 'run' if kind == 'play' else 'sbx'
         items = [choice('Mode', lambda: 1 if self.panel_kind == 'sandbox' else 0, self.switch_mode, ['Campaign', 'Sandbox'],
-                        'Perma-death run' if kind == 'play' else 'Free mode: build, break, spawn'),
+                        '' if kind == 'play' else 'Free mode: build, break, spawn'),
                  sep('Save slots' if kind == 'play' else 'Sandbox slots')]
         for i in range(1, SLOTS + 1):
             m = slot_meta(i, slot_kind)

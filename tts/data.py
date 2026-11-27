@@ -1,3 +1,4 @@
+from . import __version__
 from .util import px, PX
 
 # ---------------------------------------------------------------- WEAPONS
@@ -147,15 +148,17 @@ TIPS = [
     'Crates hold loot. Barrels hold regret.',
     'Slide kicks knock enemies off their feet.',
     'Rescued civilians pay back in medkits.',
-    'Death is permanent. Your stats are forever.',
     'Use ragdoll [X] to dodge under fire and fall off ledges safely.',
     'Maul the ground to open shortcuts.',
     'Allies follow you. They also trip over mines.',
 ]
 CREDITS = [
-    ('TTY STRIKE', 'perma-death pixel shooter'),
+    ('TTY STRIKE', 'roguelite terminal shooter'),
+    ('Version', __version__),
+    ('Design and code', 'asard6348'),
     ('Engine', 'TTY Engine by asard6348'),
-    ('Code', 'Python'),
+    ('Language', 'Python'),
     ('Sound', 'Synthesised live from sound.melody'),
-    ('Music', 'music/ folder'),
+    ('Music', 'Your tracks from the music/ folder'),
+    ('Thanks', 'for playing'),
 ]
