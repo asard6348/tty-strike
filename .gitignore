@@ -6,4 +6,4 @@ dist/
 .venv/
 venv/
 music/*
-!music/README.md
+!music/README.txt
