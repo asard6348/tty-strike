@@ -1,0 +1,727 @@
+import math
+import random
+
+from .config import cfg, THEMES, THEME_ORDER, BIOMES, SLOTS, slot_meta, delete_slot
+from .data import FIGHTERS, TIPS, CREDITS, WEAPONS
+from .fighters import make_parts, snap_fig, CYCLES
+from . import figtext as ft
+from . import term
+from .term import COLOR_MODES, CHARSETS
+from .ui import UI, Menu, tint, shadow_color, btn, toggle, choice, sep, text_input, key_bind, slot_row
+from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp
+
+LABELS = ['Low', 'Medium', 'High']
+ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
+                ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
+                ('use', 'Use / pick up / extract'), ('grenade', 'Throw grenade'), ('drop', 'Drop held item'), ('swap', 'Next weapon'),
+                ('ragdoll', 'Go limp (ragdoll)'), ('aim_up', 'Aim up (no mouse)'), ('aim_down', 'Aim down (no mouse)'),
+                ('aim_left', 'Aim left (no mouse)'), ('aim_right', 'Aim right (no mouse)')]
+
+
+# ---------------------------------------------------------------- MAIN MENU
+class MainMenu:
+    BUTTONS = [('SINGLEPLAYER', 'Campaign run or sandbox'), ('MULTIPLAYER', 'Co-op over the network'),
+               ('SETTINGS', 'Graphics, audio, controls'), ('CREDITS', ''), ('QUIT', '')]
+
+    def __init__(self, app):
+        self.app = app
+        self.scene = app.scene
+        self.ui = app.ui
+        self.sfx = app.sfx
+        self.sel = 0
+        self.panel = None
+        self.panel_x = 0
+        self.panel_target = 0
+        self.mode = 'main'
+        self.t = 0
+        self.embers = []
+        self.btns = []
+        self.sub = None
+        self.live = True
+        self.build()
+
+    # ------------------------------------------------------------ BUILD
+    def build(self):
+        sc = self.scene
+        ui = self.ui
+        W, Hh = sc.dimx, sc.dimy
+        th = cfg.theme
+        self.theme = th
+        sc.bgcolor = th['sky']
+        sc.ambient = 1.0
+        sc.gravity = (0, -0.06)
+        rng = random.Random(7)
+        layers = [(0.15, 0.4, 8, 16), (0.3, 0.7, 4, 10)]
+        self.sky = []
+        for f, br, hmin, hmax in layers:
+            heights = []
+            x = 0
+            while x < W // PX + 16:
+                bw = rng.randint(2, 6)
+                heights += [rng.randint(hmin // 2, hmax // 2)] * bw
+                x += bw
+            top = max(heights)
+            rows = []
+            for r in range(top):
+                rows.append(''.join('█' if r >= top - h else ' ' for h in heights[:W // PX + 4]))
+            o = ui.add(px('\n'.join(rows)), 0, Hh - top - 3, fg=rgb(th['far'], 0.5 + br * 0.5), z=-30 + int(f * 10))
+            self.sky.append(o)
+        stars = px('\n'.join(''.join('█' if rng.random() < 0.008 else ' ' for _ in range(W // PX + 1)) for _ in range(Hh - 8)))
+        ui.add(stars, 0, 0, fg=rgb(th['accent'], 0.8), z=-45, alpha=0.45)
+        stripe = '\n'.join(''.join(' ' for _ in range(40)) for _ in range(Hh))
+        ui.add(stripe, 0, 0, bg=rgb(th['sky2'], 1.0), z=-20)
+        for i in range(Hh):
+            ui.add(px('█'), (40 + (i % 4) * 2 - 4 + (Hh - i) // 3) // PX * PX, i, fg=rgb(th['alt'], 0.9), z=-19, alpha=0.4)
+        self.build_main()
+        ver = 'v0.1 . TTY Engine'
+        self.ver = ui.add(ver, max(0, W - ft.width(ver, ft.S) - 2), 0, fg=tint('dim2'), z=50, font=ft.S)
+        self.build_showcase()
+        self.refresh_stats()
+        self.refresh_buttons()
+
+    def build_main(self):
+        ui = self.ui
+        sc = self.scene
+        W, Hh = sc.dimx, sc.dimy
+        th = self.theme
+        self.btns = []
+        ft.configure(Hh)
+        names = [n for n, _ in self.BUTTONS]
+        low = 8
+        plans = [(m, ft.S) for m in ('stack', 'line')]
+        chosen = None
+        for mode, font in plans:
+            lines = self.title_lines(mode)
+            if not lines:
+                continue
+            if max(ft.width(n, font) for n in names) + 12 > W * 0.5:
+                continue
+            if len(lines) + 1 + len(names) * (ft.height(font) + ft.gap(font) + 1) + low <= Hh:
+                chosen = (lines, font, mode)
+                break
+        if chosen is None:
+            chosen = (self.title_lines('line') or [('TTY STRIKE', th['accent'])], ft.M, 'line')
+        lines, self.btn_font, tmode = chosen
+        self.title_o = [ui.add(r, 3, 1 + i, fg=c, z=60, shadow=tmode == 'line') for i, (r, c) in enumerate(lines)]
+        self.title_h = len(lines) + 1
+        self.title_txt = [r for r, _ in lines]
+        self.btn_h = ft.height(self.btn_font)
+        self.btn_w = max(ft.width(n, self.btn_font) for n in names) + 8
+        y0 = self.title_h + 1
+        self.cursor = ui.add('\n'.join(['\u2588\u2588'] * self.btn_h), 0, 0, fg=th['accent'], z=51)
+        for i in range(len(self.BUTTONS)):
+            o = ui.add('', 5 + i * 2, y0 + i * (self.btn_h + ft.gap(self.btn_font) + 1), z=50)
+            self.btns.append(o)
+        self.hint = ui.add('', 3, Hh - 5, fg=tint('text'), z=50)
+        self.stats = ui.add('', 3, Hh - 4, fg=rgb(th['accent'], 0.95), z=50)
+        self.tip = ui.add('', 0, Hh - 2, fg=rgb(th['alt'], 0.8), z=50)
+        unit = '   *   '.join(random.sample(TIPS, len(TIPS))) + '   *   '
+        unit = unit.translate(ft._SUBS)
+        self.tip_str = unit * 2 + unit[:W]
+        self.tip_period = len(unit)
+
+    def clear_main(self):
+        for o in self.btns + self.title_o + [self.cursor, self.hint, self.stats, self.tip]:
+            self.ui.remove(o)
+        self.btns, self.title_o = [], []
+
+    def title_lines(self, mode):
+        W, Hh = self.scene.dimx, self.scene.dimy
+        th = self.theme
+        styler = self.app.session.styler
+        limit = int(W * 0.52)
+        lines = []
+        if mode == 'stack':
+            try:
+                parts = []
+                for word, a, b in (('TTY', th['accent'], th['alt']), ('STRIKE', th['alt'], th['accent'])):
+                    art = styler.style(word, font='ansi_shadow')
+                    rows = [r.rstrip() for r in (art.split('\n') if isinstance(art, str) else list(art)) if r.strip()]
+                    parts.append((rows, a, b))
+            except Exception:
+                return []
+            if max(len(x) for rows, _, _ in parts for x in rows) > limit:
+                return []
+            for rows, a, b in parts:
+                for i, r in enumerate(rows):
+                    lines.append((r, mix(a, b, i / max(1, len(rows) - 1))))
+            return lines
+        for font in (ft.M, ft.S):
+            rows = list(ft.rows('TTY STRIKE', font))
+            if max(len(r) for r in rows) <= limit:
+                return [(r, mix(th['accent'], th['alt'], i / max(1, len(rows) - 1))) for i, r in enumerate(rows)]
+        return []
+
+    def build_showcase(self):
+        sc = self.scene
+        ui = self.ui
+        W, Hh = sc.dimx, sc.dimy
+        spec = dict(FIGHTERS['player'])
+        spec['armor'] = rgb(self.theme['accent'], 0.8)
+        gx = int(W * 0.72)
+        gy = Hh - 8
+        wx = (iround(sc.camx) + gx) // PX * PX
+        wy = iround(sc.camy) - gy
+        ground = sc.obj().create(px(ansi_fg(rgb(self.theme['alt'], 0.9)) + '█' * 19 + RESET + '\n' + ansi_fg(rgb(self.theme['alt'], 0.6)) + '█' * 19 + RESET), wx - 19 - (19 % PX) + 1 - 1, wy, dynamic=False, z=5)
+        self.ground = ground
+        self.hero = sc.obj().create(None, wx - 2, wy + 7, humanoid={'parts': make_parts(spec), 'cycles': CYCLES, 'physics': {'friction': 0.0, 'bounciness': 0.0}, 'joints': {g: {'physical': False} for g in ('arm', 'forearm', 'thigh', 'shin', 'head')}}, z=10)
+        self.fig = self.hero.humanoid
+        self.fig.parts['torso'].physics.dynamic = False
+        self.gun = sc.obj().create(px('████'), wx, wy + 5, fg=(255, 240, 160), z=12)
+        self.ring = ui.add(px(' ████████████ \n█            █\n ████████████ '), gx - 13, Hh - 20, fg=rgb(self.theme['accent'], 0.9), z=2, alpha=0.35)
+        self.mx = (W // 2, 5)
+
+    # ------------------------------------------------------------ BUTTONS
+    def say(self, o, text):
+        room = int(self.scene.dimx * 0.68) - 6
+        text = str(text).translate(ft._SUBS)
+        if len(text) > room:
+            text = text[:max(0, room - 3)] + '...'
+        self.ui.text(o, text)
+
+    def refresh_buttons(self):
+        if not self.live or self.mode != 'main':
+            return
+        th = self.theme
+        for i, o in enumerate(self.btns):
+            name, desc = self.BUTTONS[i]
+            sel = i == self.sel
+            self.ui.text(o, '\n'.join(ft.rows(name, self.btn_font)))
+            o.transform.fg = (255, 255, 255) if sel else rgb(th['accent'], 0.75)
+            if sel:
+                self.cursor.sx, self.cursor.sy = o.sx - 4, o.sy
+        self.say(self.hint, self.BUTTONS[self.sel][1])
+
+    def refresh_stats(self):
+        if self.mode != 'main':
+            return
+        s = cfg['stats']
+        self.say(self.stats, '%s  |  kills %d  |  deaths %d  |  best depth %d  |  best score %d  |  played %s' % (
+            cfg['player']['name'], s['kills'], s['deaths'], s['best_depth'], s['best_score'], fmt_time(s['playtime'])))
+
+    # ------------------------------------------------------------ UPDATE
+    def update(self):
+        if not self.live:
+            return
+        self.t += 1
+        if self.app.notice and self.mode == 'main':
+            self.notice_t = getattr(self, 'notice_t', 0) + 1
+            self.say(self.hint, self.app.notice)
+            if self.notice_t > 360:
+                self.app.notice = ''
+                self.notice_t = 0
+                self.refresh()
+        sc = self.scene
+        W, Hh = sc.dimx, sc.dimy
+        if self.mode == 'main' and self.t % 3 == 0 and self.tip.transform is not None:
+            off = (self.t // 3) % self.tip_period
+            self.ui.text(self.tip, self.tip_str[off:off + W])
+        if len(self.embers) < 24 and random.random() < 0.4:
+            o = self.ui.add(px('█'), random.randint(0, W // PX - 1) * PX, Hh - 1, fg=mix(self.theme['accent'], self.theme['alt'], random.random()), z=40, alpha=0.6)
+            self.embers.append([o, random.uniform(0.15, 0.4), random.uniform(-0.08, 0.08), float(Hh - 1), float(o.sx)])
+        keep = []
+        for e in self.embers:
+            e[3] -= e[1]
+            e[4] += e[2]
+            o = e[0]
+            o.sy, o.sx = int(e[3]), int(e[4])
+            if e[3] < 0:
+                self.ui.remove(o)
+            else:
+                keep.append(e)
+        self.embers = keep
+        for i, o in enumerate(self.sky):
+            o.sx = -PX * int(math.sin(self.t * 0.01) * (i + 1) * 1.5)
+        self.animate_hero()
+        if self.panel is not None:
+            if abs(self.panel_x - self.panel_target) > 0.5:
+                self.panel_x += (self.panel_target - self.panel_x) * 0.35
+                self.panel.reposition(int(self.panel_x), self.panel.y)
+        self.ui.sync()
+
+    def animate_hero(self):
+        sc = self.scene
+        fig = self.fig
+        mx, my = self.mx
+        hc = self.hero.humanoid.parts['torso'].transform.center()
+        ax, ay = sc.camx + mx, sc.camy - my
+        phi = math.atan2(2 * (ay - (hc[1] + 1)), ax - hc[0])
+        a = arm_angle(math.cos(phi), math.sin(phi) * 0.5)
+        bob = math.sin(self.t * 0.07) * 3
+        fig.pose({'larm': a + 8, 'rarm': a, 'lthigh': bob, 'rthigh': -bob, 'lshin': abs(bob), 'rshin': abs(bob)})
+        tt = fig.parts['torso'].transform
+        dx, dy = iround(tt.x) - tt.x, iround(tt.y) - tt.y
+        if dx or dy:
+            fig.move(dx, dy)
+        snap_fig(fig)
+        face = 1 if math.cos(phi) >= 0 else -1
+        t = self.gun.transform
+        sprite = px('████')
+        t.text = sprite if face > 0 else sprite[::-1]
+        psi = phi if face > 0 else (phi - math.pi if phi > 0 else phi + math.pi)
+        t.rotation = -math.degrees(psi)
+        arm = fig.parts['rarm' if face > 0 else 'larm']
+        ac = arm.transform.center()
+        rad = math.radians(a)
+        hx, hy = ac[0] - math.sin(rad) * 2.7, ac[1] - math.cos(rad) * 1.35
+        t.x, t.y = hx + math.cos(phi) * 4 - 4, hy + math.sin(phi) * 1.0
+
+    # ------------------------------------------------------------ INPUT
+    def key(self, k):
+        if self.sub is not None:
+            return self.sub_key(k)
+        if self.panel is not None:
+            if k == 'esc':
+                self.close_panel()
+            else:
+                self.panel.key(k)
+            return
+        if k in ('up', 'w'):
+            self.sel = (self.sel - 1) % len(self.BUTTONS)
+            self.sfx.play('ui_move', 0.6)
+        elif k in ('down', 's'):
+            self.sel = (self.sel + 1) % len(self.BUTTONS)
+            self.sfx.play('ui_move', 0.6)
+        elif k in ('enter', 'space', 'right', 'd'):
+            self.activate(self.sel)
+            return
+        elif k == 'esc':
+            self.sel = len(self.BUTTONS) - 1
+        self.refresh_buttons()
+
+    def mouse(self, x, y, ev, data):
+        if not self.live:
+            return
+        self.mx = (x, y)
+        if self.sub is not None:
+            return
+        if self.panel is not None:
+            if self.panel.mouse(x, y, ev, data):
+                return
+            if ev == 'click' and x < self.panel.x - 3:
+                self.close_panel()
+            return
+        for i, o in enumerate(self.btns):
+            if o.sy <= y < o.sy + self.btn_h and o.sx - 4 <= x < o.sx + self.btn_w:
+                if ev == 'move' and self.sel != i:
+                    self.sel = i
+                    self.sfx.play('ui_move', 0.4, gap=0.05)
+                    self.refresh_buttons()
+                elif ev == 'click':
+                    self.sel = i
+                    self.activate(i)
+                return
+
+    def activate(self, i):
+        name = self.BUTTONS[i][0]
+        self.sfx.play('ui_select', 0.8)
+        if name == 'SINGLEPLAYER':
+            self.open_panel('play')
+        elif name == 'MULTIPLAYER':
+            self.open_panel('multi')
+        elif name == 'SETTINGS':
+            self.app.open_settings()
+        elif name == 'CREDITS':
+            self.app.open_credits()
+        elif name == 'QUIT':
+            self.app.quit()
+
+    # ------------------------------------------------------------ SIDE PANEL
+    def open_panel(self, kind):
+        self.mode = kind
+        self.confirm = None
+        self.panel_kind = kind
+        W = self.scene.dimx
+        if self.btns:
+            self.clear_main()
+        self.build_panel(initial=True)
+
+    def close_panel(self):
+        if self.panel is not None:
+            self.panel.destroy()
+        self.panel = None
+        self.mode = 'main'
+        self.sfx.play('ui_back', 0.7)
+        self.build_main()
+        self.refresh_stats()
+        self.refresh_buttons()
+
+    def slot_label(self, i, kind):
+        m = slot_meta(i, kind)
+        if not m:
+            return 'Slot %d   empty' % i
+        if kind == 'sbx':
+            return 'Slot %d   sandbox, %s' % (i, m.get('level', ''))
+        return 'Slot %d   D%d %s, %d pts, %s' % (i, m['depth'], m.get('level', ''), m.get('score', 0), fmt_time(m.get('time', 0)))
+
+    def switch_mode(self, i):
+        kind = 'sandbox' if i else 'play'
+        if kind != self.panel_kind:
+            self.panel_kind = kind
+            self.mode = kind
+            self.confirm = None
+            self.build_panel()
+
+    def common_options(self, g):
+        return [
+            toggle('Friendly fire', lambda: g['friendly_fire'], lambda v: g.__setitem__('friendly_fire', v)),
+            choice('Destruction', lambda: g['destruction'], lambda i: g.__setitem__('destruction', i), ['Off', 'Low', 'Normal', 'High'], 'Crater power'),
+            toggle('Dismemberment', lambda: g['dismember'], lambda v: g.__setitem__('dismember', v)),
+            toggle('Fall damage', lambda: g['fall_damage'], lambda v: g.__setitem__('fall_damage', v)),
+        ]
+
+    def mission_options(self, g):
+        return [
+            choice('Difficulty', lambda: g['difficulty'], lambda i: g.__setitem__('difficulty', i), ['Casual', 'Standard', 'Hard', 'Brutal'], 'Damage you take'),
+            choice('Enemy density', lambda: g['enemies'], lambda i: g.__setitem__('enemies', i), ['None', 'Normal', 'High', 'Insane']),
+            choice('Allied squad', lambda: g['allies'], lambda i: g.__setitem__('allies', i), ['0', '1', '2', '3', '4'], 'Marines that follow you'),
+            choice('Civilians', lambda: g['neutrals'], lambda i: g.__setitem__('neutrals', i), ['None', 'Some', 'Many'], 'Rescue them or not'),
+            choice('World size', lambda: g['world_size'], lambda i: g.__setitem__('world_size', i), ['Small', 'Medium', 'Large']),
+            choice('Biome', lambda: BIOMES.index(g['biome']), lambda i: g.__setitem__('biome', BIOMES[i]), [b.title() for b in BIOMES]),
+            text_input('Seed', lambda: g['seed'], lambda v: g.__setitem__('seed', v), 14, 'Blank for random'),
+        ]
+
+    def switch_multi_mode(self, i):
+        cfg['multiplayer']['mode'] = i
+        self.build_panel()
+
+    def multi_items(self, mode):
+        g = cfg['gameplay']
+        sb = cfg['sandbox']
+        mp = cfg['multiplayer']
+        items = [choice('Mode', lambda: mp['mode'], self.switch_multi_mode, ['Campaign', 'Sandbox'], 'Co-op run or a shared sandbox'),
+                 sep('Host a game'),
+                 text_input('Port', lambda: mp['port'], lambda v: mp.__setitem__('port', v), 5, 'TCP port to listen on'),
+                 text_input('Password', lambda: mp['password'], lambda v: mp.__setitem__('password', v), 16, 'Blank for an open game')]
+        if mode == 0:
+            items += self.mission_options(g)
+        else:
+            items += [
+                choice('Arena', lambda: ['random', 'flat', 'void'].index(sb['arena']), lambda i: sb.__setitem__('arena', ['random', 'flat', 'void'][i]), ['Random world', 'Flat arena', 'Void']),
+                choice('World size', lambda: g['world_size'], lambda i: g.__setitem__('world_size', i), ['Small', 'Medium', 'Large']),
+                choice('Biome', lambda: BIOMES.index(g['biome']), lambda i: g.__setitem__('biome', BIOMES[i]), [b.title() for b in BIOMES]),
+                text_input('Seed', lambda: sb['seed'], lambda v: sb.__setitem__('seed', v), 14, 'Blank for random'),
+                toggle('God mode', lambda: sb['god'], lambda v: sb.__setitem__('god', v)),
+            ]
+        items += self.common_options(g)
+        items += [btn('Host game', self.app.start_host, 'Start a server and play'),
+                  sep('Join a game'),
+                  text_input('Address', lambda: mp['address'], lambda v: mp.__setitem__('address', v), 40, 'host or host:port'),
+                  text_input('Password', lambda: mp['join_password'], lambda v: mp.__setitem__('join_password', v), 16, 'If the host set one'),
+                  btn('Join game', self.app.join_game, 'Connect to a host'),
+                  sep(),
+                  btn('Back', self.close_panel)]
+        return items
+
+    def panel_items(self, kind):
+        g = cfg['gameplay']
+        sb = cfg['sandbox']
+        mp = cfg['multiplayer']
+        if kind == 'multi':
+            return self.multi_items(mp['mode']), 'Multiplayer'
+        slot_kind = 'run' if kind == 'play' else 'sbx'
+        items = [choice('Mode', lambda: 1 if self.panel_kind == 'sandbox' else 0, self.switch_mode, ['Campaign', 'Sandbox'],
+                        'Perma-death run' if kind == 'play' else 'Free mode: build, break, spawn'),
+                 sep('Save slots' if kind == 'play' else 'Sandbox slots')]
+        for i in range(1, SLOTS + 1):
+            m = slot_meta(i, slot_kind)
+            lab = self.slot_label(i, slot_kind)
+            verb = 'CONTINUE' if m else ('NEW RUN' if kind == 'play' else 'NEW SANDBOX')
+            if m and self.confirm == i:
+                lab = 'Delete slot %d? Press X again' % i
+                hint = 'Cannot be undone'
+            else:
+                hint = verb.title()
+            items.append(slot_row(lab, lambda i=i: self.app.start_game(kind, i), hint,
+                                  (lambda i=i, k=slot_kind: self.delete(i, k)) if m else None))
+        items.append(sep('Gameplay options'))
+        if kind == 'play':
+            items += self.mission_options(g) + [toggle('Perma-death', lambda: g['permadeath'], lambda v: g.__setitem__('permadeath', v), 'Death deletes the slot')]
+        else:
+            items += [
+                choice('Arena', lambda: ['random', 'flat', 'void'].index(sb['arena']), lambda i: sb.__setitem__('arena', ['random', 'flat', 'void'][i]), ['Random world', 'Flat arena', 'Void']),
+                choice('World size', lambda: g['world_size'], lambda i: g.__setitem__('world_size', i), ['Small', 'Medium', 'Large']),
+                choice('Biome', lambda: BIOMES.index(g['biome']), lambda i: g.__setitem__('biome', BIOMES[i]), [b.title() for b in BIOMES]),
+                text_input('Seed', lambda: sb['seed'], lambda v: sb.__setitem__('seed', v), 14, 'Blank for random'),
+                toggle('God mode', lambda: sb['god'], lambda v: sb.__setitem__('god', v)),
+            ]
+        items += self.common_options(g) + [sep(), btn('Back', self.close_panel)]
+        return items, 'Mission setup' if kind == 'play' else 'Sandbox setup'
+
+    def build_panel(self, initial=False):
+        kind = self.panel_kind
+        items, title = self.panel_items(kind)
+        if kind == 'multi':
+            siblings = [self.multi_items(m) for m in (0, 1) if m != cfg['multiplayer']['mode']]
+        else:
+            siblings = [self.panel_items(k)[0] for k in ('play', 'sandbox') if k != kind]
+        W = self.scene.dimx
+        sel = 0 if kind == 'multi' else 2
+        if self.panel is not None:
+            if not initial:
+                sel = self.panel.sel
+            self.panel.destroy()
+        self.panel = Menu(self.ui, self.sfx, items, title, z=140, on_back=self.close_panel, anchor='right', min_inner=50, uniform=siblings)
+        self.panel.sel = min(sel, len(items) - 1)
+        if self.confirm is not None:
+            self.panel.zone = 1
+        self.panel.ensure_visible()
+        self.panel_target = self.panel.x
+        if initial:
+            self.panel.reposition(W + 2, self.panel.y)
+        self.panel.layout()
+        self.panel.refresh()
+        self.panel_x = self.panel.x
+
+    def delete(self, i, kind):
+        if self.confirm == i:
+            delete_slot(i, kind)
+            self.confirm = None
+            self.sfx.play('ui_back', 0.8)
+        else:
+            self.confirm = i
+        self.build_panel()
+
+    def sub_key(self, k):
+        return True
+
+    def destroy(self):
+        self.live = False
+        if self.panel is not None:
+            self.panel.destroy()
+        self.ui.clear()
+        for o in (self.ground, self.hero, self.gun):
+            if getattr(o, 'transform', None) is not None:
+                o.discard()
+
+
+# ---------------------------------------------------------------- SETTINGS
+class SettingsPanel:
+    ALL_TABS = ['Player', 'Graphics', 'Audio', 'Controls']
+    ingame = False
+    tabs = ALL_TABS
+    tab = 1
+
+    def items(self):
+        return self.build_items()
+
+    def other_tabs(self):
+        cur = self.tab
+        out = []
+        for t in range(len(self.tabs)):
+            if t != cur:
+                self.tab = t
+                out.append(self.items())
+        self.tab = cur
+        return out
+
+    def back_btn(self):
+        b = btn('Back', self.back)
+        b['pinned'] = True
+        return b
+
+    def build_items(self):
+        gr, au = cfg['graphics'], cfg['audio']
+        pct = [str(i * 10) + '%' for i in range(11)]
+        name = self.tabs[self.tab]
+        later = 'Applies from the next run' if self.ingame else ''
+        tabs = [choice('Category', lambda: self.tab, self.set_tab, self.tabs, '')]
+        if name == 'Player':
+            items = tabs + [sep('Operative'), text_input('Player name', lambda: cfg['player']['name'], lambda v: cfg['player'].__setitem__('name', v), 16, 'Name of your operative in the run')]
+            if not self.ingame:
+                items += [sep(), btn('Reset statistics', self.reset_stats, 'Clears kills, deaths and records'),
+                          btn('Reset all settings', self.reset_all, 'Graphics, audio, controls and run options back to defaults')]
+            return items + [self.back_btn()]
+        if name == 'Graphics':
+            return tabs + [
+                sep('Look'),
+                choice('Colors', lambda: gr['color'], self.set_term('color'), COLOR_MODES, 'Auto detects your terminal; None draws ASCII art without colour'),
+                choice('Characters', lambda: gr['charset'], self.set_term('charset'), CHARSETS, 'Basic avoids rare symbols, ASCII uses only plain characters'),
+                choice('Theme', lambda: THEME_ORDER.index(gr['theme']), lambda i: gr.__setitem__('theme', THEME_ORDER[i]), [t.title() for t in THEME_ORDER], later or 'Colour palette of menus and new worlds'),
+                toggle('Dynamic lighting', lambda: gr['lighting'], lambda v: gr.__setitem__('lighting', v), later or 'Glowing lights, muzzle flashes and a darker ambient'),
+                toggle('Parallax backdrop', lambda: gr['parallax'], lambda v: gr.__setitem__('parallax', v), later or 'Distant background layers'),
+                toggle('Bullet tracers', lambda: gr['tracers'], lambda v: gr.__setitem__('tracers', v), 'Fast projectiles drawn as lines'),
+                toggle('Motion trails', lambda: gr['trails'], lambda v: gr.__setitem__('trails', v), 'Trails behind fast bodies and melee swings'),
+                toggle('Screen shake', lambda: gr['shake'], lambda v: gr.__setitem__('shake', v), 'Camera shake from explosions and heavy weapons'),
+                toggle('Damage numbers', lambda: gr['damage_numbers'], lambda v: gr.__setitem__('damage_numbers', v), 'Floating numbers for your hits'),
+                toggle('Crosshair', lambda: gr['crosshair'], lambda v: gr.__setitem__('crosshair', v), 'Aim marker in play'),
+                toggle('Minimal HUD', lambda: gr['hud_minimal'], lambda v: gr.__setitem__('hud_minimal', v), 'Hides the weapon slot line under the ammo counter'),
+                sep('Detail'),
+                choice('Blood and gore', lambda: gr['blood'], lambda i: gr.__setitem__('blood', i), ['Off', 'Low', 'Normal', 'Extreme'], 'Amount of blood and stains'),
+                choice('Particles', lambda: gr['particles'], lambda i: gr.__setitem__('particles', i), ['Off', 'Low', 'Medium', 'High'], 'Maximum sparks, smoke and fragments on screen'),
+                choice('Debris / corpse limit', lambda: gr['debris'], lambda i: gr.__setitem__('debris', i), LABELS, 'Loose debris and bodies kept in the world; lower is faster'),
+                choice('Ground detail', lambda: gr['ground'], lambda i: gr.__setitem__('ground', i), ['Flat', 'Low', 'High'], later or 'Ground colour variation; Flat is fastest. Applies to newly built worlds'),
+                choice('Frame rate', lambda: [20, 30, 45, 60].index(gr['fps']), lambda i: gr.__setitem__('fps', [20, 30, 45, 60][i]), ['20', '30', '45', '60'], later or 'Physics is scaled to match'),
+                self.back_btn()]
+        if name == 'Audio':
+            m = self.app.music
+            status = '%d music file(s) found' % m.count if m.count else 'No music in music/ folder'
+            return tabs + [
+                sep('Volume'),
+                choice('Master', lambda: int(round(au['master'] * 10)), lambda i: self.vol('master', i), pct, 'Scales music and effects'),
+                choice('Music', lambda: int(round(au['music'] * 10)), lambda i: self.vol('music', i), pct, 'Files from the music/ folder'),
+                choice('Effects', lambda: int(round(au['sfx'] * 10)), lambda i: self.vol('sfx', i), pct, 'Shots, impacts and interface sounds'),
+                sep('Music folder'),
+                sep(status),
+                btn('Rescan music folder', self.rescan, 'menu*, game*, combat*, sandbox*, gameover*, victory*'),
+                btn('Test sound', lambda: self.sfx.play('explosion', 1.0), 'Plays an explosion at the current effects volume'),
+                self.back_btn()]
+        items = tabs + [sep('Select a row and press a key')]
+        for a, n in ACTION_NAMES:
+            items.append(key_bind(n, a))
+        items += [sep('Mouse: LMB, RMB, MMB, wheel'), btn('Reset controls', self.reset_controls, 'Restore the default keys'), self.back_btn()]
+        return items
+
+    def set_term(self, key):
+        def fn(i):
+            cfg['graphics'][key] = i
+            term.apply(self.app.session)
+        return fn
+
+    def set_tab(self, i):
+        self.tab = i
+        self.pending_rebuild = True
+
+    def vol(self, key, i):
+        cfg['audio'][key] = i / 10.0
+        self.app.music.refresh_volume()
+
+    def rescan(self):
+        self.app.music.scan()
+        self.build()
+
+    def reset_stats(self):
+        from .config import DEFAULTS
+        import copy
+        cfg.data['stats'] = copy.deepcopy(DEFAULTS['stats'])
+        cfg.save()
+
+    def reset_all(self):
+        for s in ('graphics', 'audio', 'controls', 'gameplay', 'sandbox'):
+            cfg.reset(s)
+        self.build()
+
+    def reset_controls(self):
+        cfg.reset('controls')
+        self.build()
+
+
+class Settings(SettingsPanel):
+    def __init__(self, app):
+        self.app = app
+        self.ui = app.ui
+        self.sfx = app.sfx
+        self.scene = app.scene
+        self.tab = 1
+        self.tabs = self.ALL_TABS
+        self.menu = None
+        self.theme_name = cfg['graphics']['theme']
+        sc = self.scene
+        sc.bgcolor = cfg.theme['sky']
+        sc.ambient = 1.0
+        ft.configure(sc.dimy)
+        self.header = self.ui.add('SETTINGS', 4, 1, fg=cfg.theme['accent'], z=60, font=ft.TITLE, shadow=True)
+        self.note = self.ui.add('', 4, sc.dimy - 2, fg=tint('text'), z=60)
+        self.build()
+
+    def build(self, sel=None):
+        if self.menu is not None:
+            sel = self.menu.sel if sel is None else sel
+            self.menu.destroy()
+        ft.configure(self.scene.dimy)
+        W, H = self.scene.dimx, self.scene.dimy
+        font = ft.PLAIN
+        for f in (ft.TITLE, ft.M, ft.S):
+            if ft.width('SETTINGS', f) <= W - 8 and ft.height(f) + 2 + 12 <= H:
+                font = f
+                break
+        compact = H < 22
+        self.header.font = font
+        self.ui.text(self.header, '' if compact else 'SETTINGS')
+        self.note.sy = self.scene.dimy - 2
+        items = self.items()
+        top = 1 if compact else ft.height(font) + 2
+        self.menu = Menu(self.ui, self.sfx, items, '', z=100, on_back=self.back, on_change=self.on_change, anchor='center', margin=(top, 2 if compact else 4), uniform=self.other_tabs())
+        self.menu.sel = sel if sel is not None else 0
+        self.menu.ensure_visible()
+        self.menu.layout()
+        self.menu.refresh()
+        self.ui.text(self.note, '')
+
+    def retheme(self):
+        th = cfg.theme
+        self.scene.bgcolor = th['sky']
+        self.header.transform.fg = th['accent']
+        if self.header.sh is not None:
+            self.header.sh.transform.fg = shadow_color()
+        self.note.transform.fg = tint('text')
+        self.build()
+
+    def on_change(self):
+        if self.theme_name != cfg['graphics']['theme']:
+            self.theme_name = cfg['graphics']['theme']
+            self.retheme()
+            return
+        if getattr(self, 'pending_rebuild', False):
+            self.pending_rebuild = False
+            self.build(0)
+
+    def back(self):
+        cfg.save()
+        self.app.go_menu()
+
+    def key(self, k):
+        self.menu.key(k)
+
+    def mouse(self, x, y, ev, data):
+        self.menu.mouse(x, y, ev, data)
+
+    def update(self):
+        self.ui.sync()
+
+    def destroy(self):
+        self.menu.destroy()
+        self.ui.clear()
+
+
+# ---------------------------------------------------------------- CREDITS
+class Credits:
+    def __init__(self, app):
+        self.app = app
+        self.ui = app.ui
+        self.scene = app.scene
+        self.t = 0
+        th = cfg.theme
+        self.scene.bgcolor = th['sky']
+        self.lines = []
+        W, Hh = self.scene.dimx, self.scene.dimy
+        y = Hh
+        for a, b in CREDITS:
+            for txt, col, font in ((a.upper(), th['accent'], ft.S), (b, tint('text'), ft.M if Hh >= 50 else ft.S)):
+                o = self.ui.add(txt, max(0, (W - ft.width(txt, font)) // 2), y, fg=col, z=60, font=font, shadow=font != ft.S)
+                self.lines.append([o, float(y), ft.height(font)])
+                y += ft.height(font)
+            y += 3
+        self.span = y - Hh
+        self.foot = self.ui.add('press any key', 2, Hh - 2, fg=tint('text'), z=70)
+
+    def update(self):
+        self.t += 1
+        for ln in self.lines:
+            ln[1] -= 0.18
+            ln[0].sy = int(ln[1])
+        if all(ln[1] + ln[2] < 0 for ln in self.lines):
+            for ln in self.lines:
+                ln[1] += self.scene.dimy + self.span
+        self.ui.sync()
+
+    def key(self, k):
+        self.app.sfx.play('ui_back', 0.6)
+        self.app.go_menu()
+
+    def mouse(self, x, y, ev, data):
+        if ev == 'click':
+            self.key('esc')
+
+    def destroy(self):
+        self.ui.clear()

@@ -1,0 +1,450 @@
+import math
+import random
+
+from .data import WEAPONS
+from .util import CLK, rnd, clamp, bresenham
+
+# ---------------------------------------------------------------- HELPERS
+RANGES = {
+    'pistol': (10, 28), 'revolver': (12, 30), 'machine_pistol': (8, 22), 'sawedoff': (3, 9), 'smg': (10, 26),
+    'rifle': (18, 42), 'shotgun': (4, 12), 'sniper': (55, 100), 'plasma': (14, 34), 'railgun': (35, 80),
+    'arc': (12, 30), 'rocket': (24, 50), 'launcher': (22, 44), 'flamer': (3, 9), 'minigun': (14, 36),
+}
+
+
+def los(game, x0, y0, x1, y1):
+    world = game.world
+    pts = bresenham(x0, y0, x1, y1)
+    for i in range(3, len(pts) - 2, 2):
+        o = world.cell_obj(pts[i][0], pts[i][1])
+        if o is not None and getattr(o, 'tk', None) in ('solid', 'debris'):
+            return False
+    return True
+
+
+def hostile(a, b):
+    return a != b and a != 2 and b != 2
+
+
+class Brain:
+    def __init__(self, f):
+        self.state = 'idle'
+        self.target = None
+        self.last_seen = None
+        self.seen_t = 0
+        self.react = 0
+        self.burst = 0
+        self.pause = 0
+        self.dir = random.choice((-1, 1))
+        self.dir_t = 0
+        self.strafe = 0
+        self.strafe_t = 0
+        self.scan_t = random.randint(0, 8)
+        self.home = None
+        self.wait = 0
+        self.lost_t = 0
+        self.stuck = 0
+        self.last_x = None
+        self.panic = 0
+        self.threat = None
+        self.detour = 0
+        self.aim_off = (0.0, 0.0)
+        self.aim_off_t = 0
+
+    # ------------------------------------------------------------ TARGETING
+    def scan(self, f):
+        game = f.game
+        if getattr(game, 'calm', 0) > 0 and f.team != 0:
+            return          # the player is still dropping in / loading: nobody notices them yet
+        fx, fy = f.center()
+        best, bd = None, 1e9
+        sight = f.spec.get('sight', 60)
+        for o in game.fighters:
+            if o.dead or not hostile(f.team, o.team) or getattr(o.root, 'transform', None) is None:
+                continue
+            ox, oy = o.center()
+            dx, dy = ox - fx, (oy - fy) * 2
+            d = math.hypot(dx, dy)
+            if d < bd and d < sight and abs(oy - fy) < 45:
+                if los(game, fx, fy, ox, oy):
+                    best, bd = o, d
+        if best is not None:
+            if self.target is not best:
+                self.react = CLK.sec(rnd(0.8, 1.6) if f.team == 1 else rnd(0.2, 0.45))
+            self.target = best
+            self.seen_t = game.tick
+            self.last_seen = best.center()
+        elif self.target is not None and game.tick - self.seen_t > CLK.sec(1.2):
+            self.target = None
+
+    def alerted(self, f, attacker):
+        if attacker is not None and not attacker.dead and hostile(f.team, attacker.team):
+            self.target = attacker
+            self.seen_t = f.game.tick
+            self.last_seen = attacker.center()
+            self.react = CLK.sec(0.7 if f.team == 1 else 0.3)
+
+    # ------------------------------------------------------------ MAIN
+    def think(self, f):
+        it = f.intent
+        if self.target is not None and getattr(self.target.root, 'transform', None) is None:
+            self.target = None
+            self.last_seen = None
+        if self.threat is not None and getattr(self.threat.root, 'transform', None) is None:
+            self.threat = None
+        it['mv'] = 0
+        it['jump'] = False
+        it['atk'] = False
+        it['atk_edge'] = False
+        it['kick'] = False
+        it['reload'] = False
+        it['down'] = False
+        it['parry'] = False
+        it['grenade'] = False
+        it['swap'] = None
+        it['jump_held'] = False
+        it['fly'] = 0
+        it['boost'] = 1.0
+        game = f.game
+        self.scan_t -= 1
+        if self.scan_t <= 0 and f.spec['ai'] != 'civilian':
+            self.scan(f)
+            self.scan_t = random.randint(6, 12)
+        kind = f.spec['ai']
+        if f.team == 0 and f.kind != 'player':
+            kind = 'ally'
+        if f.mode == 'follow' and f.team == 0:
+            kind = 'ally'
+        getattr(self, 'do_' + kind, self.do_soldier)(f)
+
+    # ------------------------------------------------------------ MOVEMENT HELPERS
+    def walk_to(self, f, tx, stop=2.0):
+        cx, cy = f.center()
+        d = tx - cx
+        if abs(d) > stop:
+            f.intent['mv'] = 1 if d > 0 else -1
+            self.hop(f)
+            return False
+        return True
+
+    def hop(self, f):
+        it = f.intent
+        if f.fig is None or not it['mv']:
+            return
+        parts = f.fig.parts
+        side = 1 if it['mv'] > 0 else 0
+        blocked = any(p.physics.sides[side] for n, p in parts.items() if n in ('torso', 'lshin', 'rshin', 'lthigh', 'rthigh') and n not in f.severed)
+        if not f.grounded:
+            if blocked:
+                it['jump_held'] = True
+            return
+        cx = f.center()[0]
+        if self.last_x is not None and abs(cx - self.last_x) < 0.05:
+            self.stuck += 1
+        else:
+            self.stuck = 0
+        self.last_x = cx
+        if blocked and self.stuck > 2:
+            it['jump'] = True
+            it['jump_held'] = True
+            if self.stuck > 40:
+                self.dir *= -1
+                self.stuck = 0
+
+    def aim_at(self, f, tx, ty, err=0.0):
+        d = math.hypot(tx - f.center()[0], (ty - f.center()[1]) * 2)
+        if f.team == 1:
+            # hostiles hold a persistent aim error that is re-rolled every ~0.6 s (random jitter would average out to
+            # perfect aim): you can read it and sidestep, and they correct only slowly
+            self.aim_off_t -= 1
+            if self.aim_off_t <= 0:
+                m = d * (0.05 + 0.06 * err)
+                self.aim_off = (rnd(-m, m), rnd(-m, m) * 0.5)
+                self.aim_off_t = CLK.sec(rnd(0.45, 0.9))
+            ox, oy = self.aim_off
+            f.intent['aim'] = (tx + ox, ty + oy)
+            return
+        e = err * d * 0.1
+        f.intent['aim'] = (tx + rnd(-e, e), ty + rnd(-e, e) * 0.5)
+
+    def fire_control(self, f, d, tgt):
+        it = f.intent
+        w = f.w
+        if f.w['kind'] != 'gun':
+            return
+        slot = f.inv.get(f.cur)
+        if slot and slot['ammo'] <= 0:
+            it['reload'] = True
+            return
+        if self.react > 0:
+            self.react -= 1
+            return
+        if self.pause > 0:
+            self.pause -= 1
+            return
+        if self.burst <= 0:
+            auto = w.get('auto')
+            hostile_team = f.team == 1
+            self.burst = (random.randint(2, 4) if hostile_team else random.randint(3, 8)) if auto else 1
+            if not auto:
+                self.pause = CLK.sec(rnd(0.3, 1.1) * max(0.5, w['rate']) * (2.0 if hostile_team else 1.0))
+        it['atk'] = True
+        it['atk_edge'] = True
+        if f.cool == 0:
+            self.burst -= 1
+            if self.burst <= 0 and w.get('auto'):
+                self.pause = CLK.sec(rnd(0.9, 1.9) if f.team == 1 else rnd(0.3, 1.0))
+
+    def choose_weapon(self, f, d):
+        it = f.intent
+        if 'main' in f.inv or 'side' in f.inv:
+            if d < 3.5 and f.inv['melee']['id'] != 'fists' and f.cur != 'melee':
+                it['swap'] = 0
+            elif d >= 6 and f.cur == 'melee':
+                it['swap'] = 2 if 'main' in f.inv else 1
+
+    # ------------------------------------------------------------ SOLDIER
+    def do_soldier(self, f):
+        it = f.intent
+        game = f.game
+        cx, cy = f.center()
+        tgt = self.target
+        if tgt is not None and not tgt.dead:
+            tx, ty = tgt.center()
+            d = abs(tx - cx)
+            vd = math.hypot(tx - cx, (ty - cy) * 2)
+            self.aim_at(f, tx, ty + 1, (1.0 - f.spec.get('aim', 0.5)) * 2.5)
+            self.choose_weapon(f, d)
+            lo, hi = RANGES.get(f.wid, (6, 14))
+            face = 1 if tx > cx else -1
+            if f.w['kind'] == 'melee' or f.wid == 'fists':
+                lo, hi = 0, 2.5
+            if d > hi:
+                it['mv'] = face
+            elif d < lo:
+                it['mv'] = -face
+            else:
+                self.strafe_t -= 1
+                if self.strafe_t <= 0:
+                    self.strafe = random.choice((-1, 0, 0, 1))
+                    self.strafe_t = CLK.sec(rnd(0.8, 2.2))
+                it['mv'] = self.strafe
+            self.hop(f)
+            if d < 3.2 and (f.w['kind'] != 'gun' or random.random() < 0.02):
+                if f.w['kind'] == 'melee' or f.wid == 'fists':
+                    it['atk'] = True
+                    it['atk_edge'] = True
+                it['kick'] = d < 2.8 and random.random() < 0.15
+            elif los(game, cx, cy, tx, ty) and vd < f.spec.get('sight', 60) + 10:
+                if 3 < d < 60 and random.random() < 0.004 and 'throw' in f.inv:
+                    it['grenade'] = True
+                self.fire_control(f, d, tgt)
+            if abs(ty - cy) > 6 and f.grounded and random.random() < 0.01:
+                it['jump'] = True
+            return
+        if self.last_seen is not None and game.tick - self.seen_t < CLK.sec(5):
+            if self.walk_to(f, self.last_seen[0], 3):
+                self.last_seen = None
+            self.aim_at(f, self.last_seen[0] if self.last_seen else cx + f.face * 10, cy + 1)
+            return
+        self.idle(f)
+
+    def idle(self, f):
+        it = f.intent
+        cx, cy = f.center()
+        if self.home is None:
+            self.home = cx
+        zone = f.zone or (self.home - 15, self.home + 15)
+        it['aim'] = (cx + f.face * 12, cy + 1)
+        if f.mode == 'patrol' or f.mode == 'wander':
+            if self.wait > 0:
+                self.wait -= 1
+                return
+            x0, x1 = zone
+            if cx < x0 + 2:
+                self.dir = 1
+                self.wait = CLK.sec(rnd(0.5, 2))
+            elif cx > x1 - 2:
+                self.dir = -1
+                self.wait = CLK.sec(rnd(0.5, 2))
+            it['mv'] = self.dir if self.wait == 0 else 0
+            self.hop(f)
+            if random.random() < 0.004:
+                self.wait = CLK.sec(rnd(1, 3))
+            if self.stuck > 30:
+                self.dir *= -1
+                self.stuck = 0
+        else:
+            if random.random() < 0.003:
+                f.face = -f.face
+                it['aim'] = (cx + f.face * 12, cy + 1)
+
+    do_brute = do_soldier
+
+    # ------------------------------------------------------------ SNIPER
+    def do_sniper(self, f):
+        it = f.intent
+        tgt = self.target
+        cx, cy = f.center()
+        if tgt is not None and not tgt.dead:
+            tx, ty = tgt.center()
+            self.aim_at(f, tx, ty + 1, 0.4)
+            d = abs(tx - cx)
+            if d < 18:
+                it['mv'] = -1 if tx > cx else 1
+                self.hop(f)
+            self.fire_control(f, d, tgt)
+            return
+        self.idle(f)
+
+    # ------------------------------------------------------------ DRONE
+    def do_drone(self, f):
+        it = f.intent
+        cx, cy = f.center()
+        tgt = self.target
+        if tgt is not None and not tgt.dead:
+            tx, ty = tgt.center()
+            self.strafe_t += 1
+            hx = tx + math.sin(self.strafe_t * 0.03 + id(f) % 7) * 18
+            hy = ty + 9
+            it['mv'] = 1 if hx > cx + 2 else -1 if hx < cx - 2 else 0
+            it['fly'] = 1 if hy > cy + 1 else -1 if hy < cy - 1 else 0
+            self.aim_at(f, tx, ty + 1, 1.5)
+            d = abs(tx - cx)
+            self.fire_control(f, d, tgt)
+        else:
+            self.strafe_t += 1
+            hx = (self.home or cx) + math.sin(self.strafe_t * 0.01) * 20
+            if self.home is None:
+                self.home = cx
+                self.hy = cy
+            it['mv'] = 1 if hx > cx + 2 else -1 if hx < cx - 2 else 0
+            it['fly'] = 1 if self.hy > cy + 1 else -1 if self.hy < cy - 1 else 0
+            it['aim'] = (cx + 10, cy)
+
+    # ------------------------------------------------------------ TURRET
+    def do_turret(self, f):
+        tgt = self.target
+        cx, cy = f.center()
+        if tgt is not None and not tgt.dead:
+            tx, ty = tgt.center()
+            self.aim_at(f, tx, ty + 1, 1.0)
+            self.fire_control(f, abs(tx - cx), tgt)
+        else:
+            f.intent['aim'] = (cx + 10 * math.cos(self.strafe_t * 0.02), cy + 4)
+            self.strafe_t += 1
+
+    # ------------------------------------------------------------ CIVILIAN
+    def do_civilian(self, f):
+        it = f.intent
+        game = f.game
+        cx, cy = f.center()
+        if f.rescued:
+            return self.do_ally(f)
+        self.scan_t -= 1
+        threat = None
+        if self.scan_t <= 0:
+            self.scan_t = 10
+            best = 1e9
+            for o in game.fighters:
+                if o.dead or o.team == 2 or o is f:
+                    continue
+                ox, oy = o.center()
+                d = math.hypot(ox - cx, (oy - cy) * 2)
+                danger = o.team == 1 or o.last_hit_t > game.tick - CLK.sec(2)
+                if danger and d < 38 and d < best and (o.atk_t > 0 or o.cool > 0 or o.team == 1):
+                    best, threat = d, o
+            self.threat = threat
+            if f.last_hit_t > game.tick - CLK.sec(4):
+                self.panic = CLK.sec(4)
+        if self.threat is not None and not self.threat.dead and self.panic > 0 or (self.threat is not None and not self.threat.dead and abs(self.threat.center()[0] - cx) < 22):
+            tx = self.threat.center()[0]
+            it['mv'] = -1 if tx > cx else 1
+            self.hop(f)
+            self.panic -= 1
+            it['aim'] = (cx + it['mv'] * 10, cy)
+            return
+        self.panic = max(0, self.panic - 1)
+        f.mode = f.mode if f.mode in ('wander', 'patrol') else 'wander'
+        self.idle(f)
+
+    # ------------------------------------------------------------ ALLY
+    def find_ladder(self, f, cx, cy, py):
+        best, bd = None, 1e9
+        for lx, y0, y1, _ in f.game.world.ladders:
+            if y0 - 2 <= cy <= y1 + 2 and y1 >= py - 6:
+                d = abs(lx - cx)
+                if d < bd and d < 140:
+                    best, bd = lx, d
+        return best
+
+    def climb_control(self, f, cx, cy, px, py):
+        it = f.intent
+        lad = getattr(f, 'lad', None)
+        face = 1 if px > cx else -1
+        if py > cy + 2:
+            if lad is None or cy >= lad[2] - 3:
+                it['mv'] = face
+                it['jump'] = True
+            it['jump_held'] = True
+        else:
+            it['down'] = True
+            if f.grounded:
+                it['mv'] = face
+                it['jump'] = True
+
+    def do_ally(self, f):
+        it = f.intent
+        game = f.game
+        pl = game.player
+        cx, cy = f.center()
+        have = pl is not None and not pl.dead
+        if have:
+            px, py = pl.center()
+            gap = abs(px - cx)
+        else:
+            px, py, gap = cx, cy, 0
+        tgt = self.target
+        if tgt is not None and not tgt.dead and f.w['kind'] in ('gun', 'melee') and gap < 60 and abs(py - cy) < 20:
+            self.do_soldier(f)
+            return
+        slot = f.inv.get(f.cur)
+        if slot and f.w['kind'] == 'gun' and slot['ammo'] < f.w['mag'] // 2 and slot['reserve'] > 0:
+            it['reload'] = True
+        if not have:
+            return self.idle(f)
+        it['aim'] = (cx + f.face * 14, cy + 1)
+        if f.climbing:
+            self.climb_control(f, cx, cy, px, py)
+            return
+        if self.detour > 0:
+            self.detour -= 1
+            it['mv'] = self.dir
+            it['boost'] = 1.3
+            self.hop(f)
+            if f.grounded and random.random() < 0.06:
+                it['jump'] = True
+                it['jump_held'] = True
+            return
+        idx = sum(1 for o in game.fighters if o.team == 0 and o is not pl and not o.dead and id(o) < id(f))
+        want = px - pl.face * (7 + idx * 5)
+        far = abs(cx - want)
+        it['boost'] = 1.0 if far < 14 else 1.25 if far < 45 else 1.5
+        goal = want
+        if py > cy + 6 and f.grounded:
+            lx = self.find_ladder(f, cx, cy, py)
+            if lx is not None:
+                goal = lx
+                if abs(lx - cx) <= 4.5:
+                    it['jump_held'] = True
+                    return
+                far = abs(lx - cx)
+        if abs(cx - goal) > (5 if goal == want else 1.0):
+            it['mv'] = 1 if goal > cx else -1
+            self.hop(f)
+            if self.stuck > 24:
+                self.dir = -it['mv']
+                self.detour = CLK.sec(1.1)
+                self.stuck = 0
+        elif py > cy + 6 and f.grounded and random.random() < 0.05:
+            it['jump'] = True
