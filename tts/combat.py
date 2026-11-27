@@ -464,8 +464,7 @@ class Combat:
         if getattr(o, 'transform', None) is None or getattr(o, 'pk', None) == 'exit':
             return False
         if o in world.props or o in world.items or o in world.debris:
-            ph.dynamic = True
-            world.awake[o] = 0
+            world.wake_prop(o)
             return True
         return False
 

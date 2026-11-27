@@ -235,8 +235,7 @@ class Editor:
                             best, bd = o, d
             self.grabbed = best
             if best is not None:
-                best.physics.dynamic = True
-                g.world.awake[best] = 0
+                g.world.wake_prop(best)
                 info = g.part_map.get(best)
                 if info and info[0].dead and info[0].asleep_body:
                     info[0].wake_body()

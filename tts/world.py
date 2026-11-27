@@ -11,6 +11,7 @@ from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET
 # ---------------------------------------------------------------- CONSTANTS
 CW = 36
 MAX_DEBRIS = (20, 45, 90)
+SOFT_PROPS = ('lamp', 'antenna', 'sign')
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 FLAT = {'default': 0.75, 'turf': 0.8, 'bed': 0.92, 'glass': 0.9, 'strut': 0.9}
 SHADES = {'default': (0.95, 0.72, 0.84, 0.62, 0.78, 0.9), 'turf': (0.8, 0.66, 0.72, 0.58), 'bed': (1.0, 0.85, 0.92), 'glass': (0.9,), 'strut': (0.9,)}
@@ -365,7 +366,7 @@ class World:
         if kind == 'exit' and cfg['graphics']['lighting']:
             o.set('light', light={'color': spec['light'], 'radius': 22 * LIGHT, 'shadows': False, 'alpha': 0.9})
         if kind != 'exit':
-            o.physics.solid = kind not in ('lamp', 'antenna', 'sign')
+            o.physics.solid = kind not in SOFT_PROPS or dynamic
         self.props.append(o)
         return o
 
@@ -667,6 +668,12 @@ class World:
                 self.awake.pop(old, None)
                 old.discard()
 
+    def wake_prop(self, o):
+        o.physics.dynamic = True
+        if getattr(o, 'pk', None) in SOFT_PROPS:
+            o.physics.solid = True
+        self.awake[o] = 0
+
     def wake_area(self, x, y, r):
         for lst in (self.props, self.items, self.debris):
             for o in lst:
@@ -675,8 +682,7 @@ class World:
                 t = o.transform
                 if abs(t.x - x) < r and abs(t.y - y) < r * 0.7:
                     if not o.physics.dynamic and getattr(o, 'pk', None) != 'exit':
-                        o.physics.dynamic = True
-                        self.awake[o] = 0
+                        self.wake_prop(o)
         for f in self.game.fighters:
             if f.dead and f.asleep_body:
                 t = f.root.transform
@@ -765,6 +771,8 @@ class World:
                 if n > 24:
                     p.dynamic = False
                     p.xvel = p.yvel = p.avel = 0
+                    if getattr(o, 'pk', None) in SOFT_PROPS:
+                        o.physics.solid = False
                     if getattr(o, 'tk', None) == 'debris':
                         o.tk, o.anchored = 'solid', True
                         if o in self.debris:
