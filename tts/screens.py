@@ -558,7 +558,7 @@ class SettingsPanel:
         later = 'Applies from the next run' if self.ingame else ''
         tabs = [choice('Category', lambda: self.tab, self.set_tab, self.tabs, '')]
         if name == 'Player':
-            items = tabs + [sep('Operative'), text_input('Player name', lambda: cfg['player']['name'], lambda v: cfg['player'].__setitem__('name', v), 16, 'Name of your operative in the run')]
+            items = tabs + [sep('Operative'), text_input('Player name', lambda: cfg['player']['name'], lambda v: cfg['player'].__setitem__('name', v), 16, 'Name of your operative in the run', 'Operative')]
             if not self.ingame:
                 items += [sep(), btn('Reset statistics', self.reset_stats, 'Clears kills, deaths and records'),
                           btn('Reset all settings', self.reset_all, 'Graphics, audio, controls and run options back to defaults')]

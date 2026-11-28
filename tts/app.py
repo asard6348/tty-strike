@@ -10,6 +10,7 @@ from . import figtext as ft
 from .config import cfg, save_slot, load_slot, delete_slot, BASE
 from .data import TIPS
 from .game import Game
+from .keys import Keyboard
 from . import term
 from .netplay import ClientView
 from .screens import MainMenu, Settings, Credits
@@ -71,6 +72,8 @@ class App:
         self.music = Music(session)
         self.ui = UI(scene)
         self.pressed = set()
+        self.events = []
+        self.kb = Keyboard()
         self.clicked = {}
         self.screen = None
         self.game = None
@@ -78,7 +81,7 @@ class App:
         self.notice = ''
         self._dims = (scene.dimx, scene.dimy)
         inp = session.inp
-        inp.onkey(None, self.on_key, 'press')
+        inp.onkey(None, self.on_key, 'any')
         inp.onmouse('any', self.on_mouse)
         self.go_menu()
 
@@ -196,8 +199,12 @@ class App:
         self.session.running = False
 
     # ------------------------------------------------------------ INPUT
-    def on_key(self, key):
-        self.pressed.add(key)
+    def on_key(self, key, event):
+        press = event == 'press'
+        self.kb.track(key, press)
+        if press:
+            self.pressed.add(key)
+            self.events.append(self.kb.make(key))
 
     def on_mouse(self, x, y, data, event):
         if event == 'click':
@@ -257,7 +264,7 @@ class App:
             if scr is self.game:
                 scr.update()
             else:
-                for k in sorted(self.pressed):
+                for k in self.events:
                     if self.screen is scr:
                         scr.key(k)
                 if self.screen is scr:
@@ -265,7 +272,9 @@ class App:
         except Exception:
             self.fail()
         self.pressed = set()
+        self.events = []
         self.clicked = {}
+        self.kb.sync(set(self.session.inp.held() or ()))
 
     def final(self):
         scr = self.screen

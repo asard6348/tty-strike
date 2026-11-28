@@ -2,6 +2,7 @@ import math
 
 from . import figtext as ft
 from .config import cfg, RESERVED_KEYS
+from .keys import text_of
 from .util import iround, rgb, mix, ansi_fg, RESET
 
 # ---------------------------------------------------------------- SCREEN-SPACE OBJECTS
@@ -125,8 +126,8 @@ def sep(label=''):
     return dict(kind='sep', label=label)
 
 
-def text_input(label, get, set_, maxlen=16, hint=''):
-    return dict(kind='text', label=label, get=get, set=set_, maxlen=maxlen, hint=hint)
+def text_input(label, get, set_, maxlen=16, hint='', default=''):
+    return dict(kind='text', label=label, get=get, set=set_, maxlen=maxlen, hint=hint, default=default)
 
 
 def key_bind(label, action, hint=''):
@@ -155,6 +156,7 @@ class Menu:
         self.font = ft.S
         self.rows = []
         self.editing = None
+        self.cur = 0
         self.capture = None
         self.hint_o = None
         self.title_o = None
@@ -418,13 +420,23 @@ class Menu:
         self.build()
         self.move(0)
 
-    def value_text(self, it):
+    def value_text(self, it, room=None):
         k = it['kind']
         if k == 'choice':
             opts = it['options']
             return '< %s >' % opts[it['get']() % len(opts)]
         if k == 'text':
-            return str(it['get']()) + ('_' if self.editing is it else '')
+            v = str(it['get']())
+            if self.editing is not it:
+                return v
+            c = max(0, min(self.cur, len(v)))
+            a, b = 0, len(v)
+            while room is not None and ft.width(v[a:c] + '|' + v[c:b], self.font) > room and (a < c or b > c):
+                if a < c and c - a >= b - c:
+                    a += 1
+                else:
+                    b -= 1
+            return v[a:c] + '|' + v[c:b]
         if k == 'key':
             if self.capture is it:
                 return 'press a key...'
@@ -444,11 +456,11 @@ class Menu:
         if it['kind'] == 'sep':
             sf = self.sep_font()
             return ft.block('- %s -' % self.clip(it['label'], total - 2 * ft.width('- ', sf), sf), sf) if it['label'] else ''
-        val = self.value_text(it)
         label = it['label']
+        gap = 2
+        val = self.value_text(it, max(total - ft.width(label, f) - gap, 8))
         if not val:
             return ft.block(self.clip(label, total, f), f)
-        gap = 2
         vw = ft.width(val, f)
         if ft.width(label, f) + gap + vw > total:
             label = self.clip(label, max(total - vw - gap, total // 3), f)
@@ -535,7 +547,9 @@ class Menu:
         elif k == 'choice':
             self.adjust(-1 if back else 1)
         elif k == 'text':
-            self.editing = it
+            if self.editing is not it:
+                self.editing = it
+                self.cur = len(str(it['get']()))
             self.sfx.play('ui_tick', 0.6)
             self.refresh()
         elif k == 'key':
@@ -550,6 +564,7 @@ class Menu:
             if k in RESERVED_KEYS:
                 self.sfx.play('ui_deny', 0.6)
             elif k != 'esc':
+                k = str(k)
                 binds = cfg['controls'][it['action']]
                 for a, lst in cfg['controls'].items():
                     if a != it['action'] and k in lst:
@@ -563,15 +578,35 @@ class Menu:
         if self.editing is not None:
             it = self.editing
             v = str(it['get']())
+            c = max(0, min(self.cur, len(v)))
+            before = (v, c)
             if k in ('enter', 'esc'):
                 self.editing = None
-                if not it['get']().strip():
-                    it['set']('Operative')
+                if it.get('default') and not v.strip():
+                    it['set'](it['default'])
+            elif k == 'left':
+                c -= 1
+            elif k == 'right':
+                c += 1
+            elif k == 'home':
+                c = 0
+            elif k == 'end':
+                c = len(v)
             elif k == 'backspace':
-                it['set'](v[:-1])
-            elif len(k) == 1 and len(v) < it['maxlen']:
-                it['set'](v + k)
-            self.sfx.play('ui_tick', 0.4)
+                if c:
+                    it['set'](v[:c - 1] + v[c:])
+                    c -= 1
+            elif k == 'delete':
+                it['set'](v[:c] + v[c + 1:])
+            else:
+                ch = text_of(k)
+                if ch and len(v) < it['maxlen']:
+                    it['set'](v[:c] + ch + v[c:])
+                    c += 1
+            v = str(it['get']())
+            self.cur = max(0, min(c, len(v)))
+            if self.editing is None or (v, self.cur) != before:
+                self.sfx.play('ui_tick', 0.4)
             self.refresh()
             return True
         if k in ('up', 'w'):
