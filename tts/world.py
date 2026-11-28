@@ -269,6 +269,7 @@ class World:
                 rows = []
                 for r in range(top):
                     rows.append(''.join(('█' if r >= top - h else ' ') for h in heights[:width]))
+                rows += ['█' * width] * max(60, sc.dimy * 2)
                 art, col, z = px('\n'.join(rows)), rgb(far, 0.55 + br * 0.45), -40 + int(f * 10)
             tile = width * PX
             for k in range(2):
@@ -453,6 +454,62 @@ class World:
                 if ph.solid and not ph.phantom and (cx, cy) in ph.getpixels():
                     return True
         return False
+
+    def wall_sets(self, x0, x1, y0, y1):
+        sets = []
+        for o in self.scene._broad.near(int(x0) - 1, int(x1) + 1, int(y0) - 1, int(y1) + 1):
+            if getattr(o, 'tk', None) in ('solid', 'debris'):
+                ph = o.physics
+                if ph.solid and not ph.phantom:
+                    sets.append(ph.getpixels())
+        return sets
+
+    def sight(self, ox, oy, box):
+        sets = self.wall_sets(*box)
+        cache = {}
+        start = (int(round(ox)), int(round(oy)))
+
+        def wall(x, y):
+            for s in sets:
+                if (x, y) in s:
+                    return True
+            return False
+
+        def clear(x, y):
+            key = (x, y)
+            r = cache.get(key)
+            if r is None:
+                r = True
+                if sets:
+                    dx, dy = x - ox, y - oy
+                    n = int(max(abs(dx), abs(dy)) * 2) + 1
+                    last = None
+                    for i in range(1, n):
+                        c = (int(round(ox + dx * i / n)), int(round(oy + dy * i / n)))
+                        if c == last or c == start or c == key:
+                            continue
+                        last = c
+                        if wall(c[0], c[1]):
+                            r = False
+                            break
+                cache[key] = r
+            return r
+        return clear, wall
+
+    def clear_point(self, x0, y0, x1, y1):
+        sets = self.wall_sets(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
+        if not sets:
+            return x1, y1
+        n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+        lx, ly = x0, y0
+        for i in range(1, n + 1):
+            x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+            c = (int(round(x)), int(round(y)))
+            for s in sets:
+                if c in s:
+                    return lx, ly
+            lx, ly = x, y
+        return x1, y1
 
     def solid_at(self, cx, cy):
         return self.cell_obj(cx, cy) is not None

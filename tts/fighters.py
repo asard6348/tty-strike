@@ -4,7 +4,7 @@ import random
 from .config import cfg
 from .data import FIGHTERS, WEAPONS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
 from . import anim
-from .util import quiet_ghost, quiet_joints, sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
+from .util import sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
 
 # ---------------------------------------------------------------- BODY LAYOUT
 GROUPS = {'head': 'head', 'torso': 'torso', 'larm': 'arm', 'rarm': 'arm', 'lforearm': 'forearm', 'rforearm': 'forearm',
@@ -224,10 +224,9 @@ class Fighter:
         for n in self.fig.names:
             self.ph_max[n] = BASE_PART_HP[GROUPS[n]] * (0.9 + mult * 0.5 if spec['size'] == 'heavy' else 1.0) * (1.0 if not self.robot else 1.3)
             self.ph[n] = self.ph_max[n]
-        self.ghost_cb = quiet_ghost(self.ghost)
+        self.ghost_cb = self.ghost
         for p in self.fig.parts.values():
             p._ghosts.append(self.ghost_cb)
-        quiet_joints(self.fig.parts.values())
         # Noita-style: while on its feet a humanoid collides only through ONE invisible box of fixed size; its
         # visible parts are weightless ghosts glued to that box and animate freely. Only ragdolling frees them.
         self.make_box(x, y)
@@ -932,7 +931,8 @@ class Fighter:
         cx, cy = self.center()
         d = self.slide_dir
         box = (min(cx + d * 1, cx + d * 6), max(cx + d * 1, cx + d * 6), cy - 4, cy + 1)
-        r = self.game.combat.melee(self, {'stun': 0.6}, box, d, 14, 'kick', self.slide_hit_set, 2.0, push_all=True)
+        sight = self.game.world.sight(cx, cy, box)
+        r = self.game.combat.melee(self, {'stun': 0.6}, box, d, 14, 'kick', self.slide_hit_set, 2.0, push_all=True, sight=sight)
         if r > 0:
             self.game.sfx.play('kick', 0.8, at=(cx, cy))
         if self.slide_t == 1:
@@ -1279,20 +1279,6 @@ class Fighter:
         box = (ox - rout, ox + rout, oy - rout * 0.5, oy + rout * 0.5)
         return sector_test(ox, oy, mid, half, rin, rout), box, (ox, oy, mid, half, rin, rout)
 
-    def limb_lunge(self, ox, oy, mid, rout):
-        if self.atk_kind == 'kick':
-            name, push, reach = 'lshin', 3.0, rout * 0.95
-        else:
-            name, push, reach = ('lforearm' if self.punch_side == 0 else 'rforearm'), 1.5, rout * 0.9
-        part = self.fig.parts.get(name)
-        if part is None or name in self.severed:
-            start = (ox, oy)
-        else:
-            px_, py_ = part.transform.center()
-            start = (px_ + math.cos(mid) * push, py_ + math.sin(mid) * push * 0.5)
-        color = mix(self.spec['armor'], (255, 255, 255), 0.55)
-        self.game.fx.lunge(start, mid, reach, color, size=9 if self.atk_kind == 'kick' else 7)
-
     def melee_strike(self):
         game = self.game
         w = self.w
@@ -1305,9 +1291,10 @@ class Fighter:
         else:
             dmg, force, snd, ww = 8, 1.2, 'punch', {'stun': 0.0}
         region, box, (ox, oy, mid, half, rin, rout) = self.melee_shape()
-        r = game.combat.melee(self, ww, box, face, dmg, 'blade' if (self.atk_kind == 'swing' and w.get('blade')) else 'blunt', self.atk_hit, force, region, push_all=self.atk_kind == 'kick')
+        sight = game.world.sight(cx, oy, box)
+        r = game.combat.melee(self, ww, box, face, dmg, 'blade' if (self.atk_kind == 'swing' and w.get('blade')) else 'blunt', self.atk_hit, force, region, push_all=self.atk_kind == 'kick', sight=sight)
         if self.atk_kind != 'swing' and cfg['graphics']['trails']:
-            self.limb_lunge(ox, oy, mid, rout)
+            game.fx.slash(sector_test(ox, oy, mid, half, rout * 0.35, rout), box, sight=sight)
         if r > 0:
             game.sfx.play(snd, 0.8, at=(cx, cy))
             game.stat('melee_hits')
@@ -1328,7 +1315,8 @@ class Fighter:
             t = 1.0 - self.atk_t / float(self.atk_total)
             seg = (self.hand, self.muzzle)
             if 0.2 <= t <= 0.85 and self.prev_seg is not None:
-                self.game.fx.swoosh(self.prev_seg[0], self.prev_seg[1], seg[0], seg[1], mix(self.w.get('color', (240, 240, 240)), (255, 255, 255), 0.4))
+                cx, cy = self.center()
+                self.game.fx.swoosh(self.prev_seg[0], self.prev_seg[1], seg[0], seg[1], mix(self.w.get('color', (240, 240, 240)), (255, 255, 255), 0.4), origin=(cx, cy + 1.2))
             self.prev_seg = seg
         else:
             self.prev_seg = None

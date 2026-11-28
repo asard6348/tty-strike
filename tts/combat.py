@@ -49,6 +49,9 @@ class Combat:
         n = w['pellets']
         sfx = self.game.sfx
         sfx.play(w['sfx'], 0.9, at=(x, y))
+        if owner is not None:
+            ox, oy = owner.center()
+            x, y = self.game.world.clear_point(ox, oy, x, y)
         if proj == 'beam' or proj == 'rail':
             self.fire_beam(owner, w, x, y, phi + math.radians(rnd(-1, 1) * w['spread'] * spread_mult))
             return
@@ -468,22 +471,30 @@ class Combat:
             return True
         return False
 
-    def melee(self, attacker, wdef, box, dirx, dmg, kind, hit_set, force=1.0, region=None, push_all=False):
+    def melee(self, attacker, wdef, box, dirx, dmg, kind, hit_set, force=1.0, region=None, push_all=False, sight=None):
         game = self.game
         world = game.world
         x0, x1, y0, y1 = box
         parts = game.part_map
         hits = 0
+        vis = sight[0] if sight else None
+
+        def ok(cx, cy):
+            return (region is None or region(cx, cy)) and (vis is None or vis(cx, cy))
         for o in world.objs_in(x0, x1, y0, y1):
             if o in hit_set:
                 continue
             tk = getattr(o, 'tk', None)
+            if vis is not None and tk in ('item', 'gib') and getattr(o, 'transform', None) is not None:
+                ccx, ccy = o.transform.center()
+                if not vis(int(round(ccx)), int(round(ccy))):
+                    continue
             if o in parts:
                 f, name = parts[o]
                 if not self.can_hit(attacker, f):
                     continue
                 cells = o.physics.getpixels()
-                px = next(((cx, cy) for cx, cy in cells if x0 <= cx <= x1 and y0 <= cy <= y1 and (region is None or region(cx, cy))), None)
+                px = next(((cx, cy) for cx, cy in cells if x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy)), None)
                 if px is None:
                     continue
                 hit_set.add(o)
@@ -512,7 +523,7 @@ class Combat:
                 if getattr(o, 'physics', None) is None:
                     continue
                 cells = o.physics.getpixels()
-                if any(x0 <= cx <= x1 and y0 <= cy <= y1 and (region is None or region(cx, cy)) for cx, cy in cells):
+                if any(x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy) for cx, cy in cells):
                     hit_set.add(o)
                     world.damage_prop(o, dmg * 1.4, (x0 + x1) / 2, (y0 + y1) / 2)
                     if push_all:
@@ -523,7 +534,7 @@ class Combat:
                 if getattr(o, 'physics', None) is None:
                     continue
                 cells = o.physics.getpixels()
-                hitc = next(((cx, cy) for cx, cy in cells if x0 <= cx <= x1 and y0 <= cy <= y1 and (region is None or region(cx, cy))), None)
+                hitc = next(((cx, cy) for cx, cy in cells if x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy)), None)
                 if hitc:
                     hit_set.add(o)
                     world.cut(hitc[0], hitc[1], wdef['terrain'] * 2.0, 1.0)
@@ -546,7 +557,7 @@ class Combat:
                 if not (o.physics.dynamic or o in world.debris):
                     continue
                 cells = o.physics.getpixels()
-                if any(x0 <= cx <= x1 and y0 <= cy <= y1 and (region is None or region(cx, cy)) for cx, cy in cells):
+                if any(x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy) for cx, cy in cells):
                     hit_set.add(o)
                     self.wake_obj(o)
                     self.knock(o, dirx, force * 1.4, 0.45)

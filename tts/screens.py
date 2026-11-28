@@ -11,7 +11,8 @@ from .term import COLOR_MODES, CHARSETS
 from .ui import UI, Menu, tint, shadow_color, btn, toggle, choice, sep, text_input, key_bind, slot_row
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp
 
-SKY_MARGIN = 24
+SKY_MARGIN = 40
+SKY_GAIN = 0.5
 LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
                 ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
@@ -55,7 +56,7 @@ class MainMenu:
         sc.ambient = 1.0
         sc.gravity = (0, -0.06)
         rng = random.Random(7)
-        layers = [(0.22, 0.4, 8, 16), (0.45, 0.7, 4, 10)]
+        layers = [(0.5, 0.4, 8, 16), (0.95, 0.7, 4, 10)]
         self.sky = []
         self.sky_k = []
         m = SKY_MARGIN
@@ -70,6 +71,7 @@ class MainMenu:
             rows = []
             for r in range(top):
                 rows.append(''.join('█' if r >= top - h else ' ' for h in heights[:W // PX + 2 * m + 4]))
+            rows += ['█' * (W // PX + 2 * m + 4)] * (m + 3)
             o = ui.add(px('\n'.join(rows)), -PX * m, Hh - top - 3, fg=rgb(th['far'], 0.5 + br * 0.5), z=-30 + int(f * 10))
             o.base_y = Hh - top - 3
             self.sky.append(o)
@@ -78,7 +80,7 @@ class MainMenu:
         o = ui.add(stars, -PX * m, -m, fg=rgb(th['accent'], 0.8), z=-45, alpha=0.45)
         o.base_y = -m
         self.sky.append(o)
-        self.sky_k.append(0.04)
+        self.sky_k.append(0.08)
         stripe = '\n'.join(''.join(' ' for _ in range(40)) for _ in range(Hh))
         ui.add(stripe, 0, 0, bg=rgb(th['sky2'], 1.0), z=-20)
         for i in range(Hh):
@@ -253,8 +255,8 @@ class MainMenu:
         W, Hh = self.scene.dimx, self.scene.dimy
         tx = ty = 0.0
         if self.mouse_moved:
-            tx = (self.mx[0] - W / 2.0) * 0.28
-            ty = (self.mx[1] - Hh / 2.0) * 0.28
+            tx = (self.mx[0] - W / 2.0) * SKY_GAIN
+            ty = (self.mx[1] - Hh / 2.0) * SKY_GAIN
         self.cam[0] += (tx - self.cam[0]) * 0.35
         self.cam[1] += (ty - self.cam[1]) * 0.35
         for o, f in zip(self.sky, self.sky_k):
