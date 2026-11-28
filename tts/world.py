@@ -12,6 +12,10 @@ from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET
 CW = 36
 MAX_DEBRIS = (20, 45, 90)
 SOFT_PROPS = ('lamp', 'antenna', 'sign')
+GHOST_RANGE = 40
+HEAVY_DEBRIS = 30
+MAX_SPEED = 4.0
+MAX_SPIN = 4.0
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 FLAT = {'default': 0.75, 'turf': 0.8, 'bed': 0.92, 'glass': 0.9, 'strut': 0.9}
 SHADES = {'default': (0.95, 0.72, 0.84, 0.62, 0.78, 0.9), 'turf': (0.8, 0.66, 0.72, 0.58), 'bed': (1.0, 0.85, 0.92), 'glass': (0.9,), 'strut': (0.9,)}
@@ -56,6 +60,7 @@ class World:
         self.pcells = {}
         self.pbounds = {}
         self.debris = []
+        self.ghost_end = {}
         self.awake = {}
         self.ladders = []
         self.cutq = {}
@@ -79,6 +84,7 @@ class World:
             o.discard()
         self.terrain, self.props, self.items, self.debris = [], [], [], []
         self.awake, self.ladders, self.cutq, self.dirty, self.support_q, self.back = {}, [], {}, {}, [], []
+        self.ghost_end = {}
         self.ladder_chk, self.ladder_zone = 0, None
 
     def set_theme(self, name):
@@ -648,6 +654,35 @@ class World:
             self.mark_ladders(*R)
             self.game.sfx.play('collapse', 0.7, at=(x0, y0))
 
+    def ghost_fighters(self, o):
+        b = o.physics.bounds()
+        if not b:
+            return
+        cx, cy = (b[0] + b[1]) / 2.0, (b[2] + b[3]) / 2.0
+        rx, ry = (b[1] - b[0]) / 2.0 + GHOST_RANGE, (b[3] - b[2]) / 2.0 + GHOST_RANGE
+        held = []
+        ph = o.physics
+        for part in self.game.part_map:
+            t = getattr(part, 'transform', None)
+            if t is not None and abs(t.x - cx) < rx and abs(t.y - cy) < ry:
+                ph.ghost(part)
+                held.append(part)
+        if held:
+            o.ghosted = held
+            self.ghost_end[o] = self.tick + CLK.sec(1.5)
+
+    def release_ghosts(self):
+        now = self.tick
+        for o, until in list(self.ghost_end.items()):
+            if until > now and getattr(o, 'transform', None) is not None:
+                continue
+            self.ghost_end.pop(o, None)
+            if getattr(o, 'transform', None) is None:
+                continue
+            for part in getattr(o, 'ghosted', ()):
+                o.physics.unghost(part)
+            o.ghosted = ()
+
     def make_debris(self, o):
         o.anchored = False
         o.tk = 'debris'
@@ -655,10 +690,11 @@ class World:
             self.terrain.remove(o)
         o.physics.dynamic = True
         o.physics.bounciness = 0.12
+        if o.physics.mass > HEAVY_DEBRIS:
+            o.physics.adrag = 0.0
         self.debris.append(o)
         self.awake[o] = 0
-        born, parts = self.tick, self.game.part_map
-        o.physics.ghost(lambda other: other in parts and self.tick - born < CLK.sec(1.5))
+        self.ghost_fighters(o)
         cap = MAX_DEBRIS[cfg['graphics']['debris']]
         while len(self.debris) > cap:
             old = self.debris.pop(0)
@@ -667,6 +703,22 @@ class World:
                 self.game.fx.dust(t.x, t.y, self.color(MATERIALS[old.mat]['color']), 3)
                 self.awake.pop(old, None)
                 old.discard()
+
+    def steady(self, o, p):
+        m = max(1.0, p.mass)
+        t = o.transform
+        pose = (round(t.x, 2), round(t.y, 2), round(t.rotation, 1))
+        speed = math.hypot(p.xvel, p.yvel) / m
+        if speed > 0.4 and pose == getattr(o, 'rest_pose', None):
+            p.xvel = p.yvel = p.avel = 0
+            return
+        o.rest_pose = pose
+        if speed > MAX_SPEED:
+            k = MAX_SPEED / speed
+            p.xvel *= k
+            p.yvel *= k
+        if abs(p.avel) / m > MAX_SPIN:
+            p.avel = MAX_SPIN * m * (1 if p.avel > 0 else -1)
 
     def wake_prop(self, o):
         o.physics.dynamic = True
@@ -755,6 +807,8 @@ class World:
     def update(self):
         self.tick += 1
         self.flush_cuts()
+        if self.ghost_end and self.tick % 6 == 0:
+            self.release_ghosts()
         if self.dirty or self.support_q:
             self.process_dirty(1)
         elif self.ladder_chk and self.tick >= self.ladder_chk:
@@ -765,6 +819,7 @@ class World:
                 gone.append(o)
                 continue
             p = o.physics
+            self.steady(o, p)
             if abs(p.xvel) + abs(p.yvel) + abs(p.avel) < 0.02 * max(1, p.mass):
                 n += 1
                 self.awake[o] = n

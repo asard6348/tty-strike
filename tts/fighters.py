@@ -4,7 +4,7 @@ import random
 from .config import cfg
 from .data import FIGHTERS, WEAPONS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
 from . import anim
-from .util import sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
+from .util import quiet_ghost, quiet_joints, sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
 
 # ---------------------------------------------------------------- BODY LAYOUT
 GROUPS = {'head': 'head', 'torso': 'torso', 'larm': 'arm', 'rarm': 'arm', 'lforearm': 'forearm', 'rforearm': 'forearm',
@@ -222,8 +222,10 @@ class Fighter:
         for n in self.fig.names:
             self.ph_max[n] = BASE_PART_HP[GROUPS[n]] * (0.9 + mult * 0.5 if spec['size'] == 'heavy' else 1.0) * (1.0 if not self.robot else 1.3)
             self.ph[n] = self.ph_max[n]
+        self.ghost_cb = quiet_ghost(self.ghost)
         for p in self.fig.parts.values():
-            p._ghosts.append(self.ghost)
+            p._ghosts.append(self.ghost_cb)
+        quiet_joints(self.fig.parts.values())
         # Noita-style: while on its feet a humanoid collides only through ONE invisible box of fixed size; its
         # visible parts are weightless ghosts glued to that box and animate freely. Only ragdolling frees them.
         self.make_box(x, y)
@@ -296,7 +298,7 @@ class Fighter:
         o.tk = 'hitbox'
         o.transform.show = False
         o.physics.slope = True
-        o._ghosts.append(self.ghost)
+        o._ghosts.append(self.ghost_cb)
         self.box = o
         self.box_on = True
         self.game.box_map[o] = self
@@ -773,7 +775,7 @@ class Fighter:
         self.kb = self.kb * 0.78 if abs(self.kb) > 0.02 else 0.0
         if self.slide_t > 0:
             self.slide_t -= 1
-            vx = self.slide_dir * CLK.v(1.35) * (self.slide_t / float(CLK.sec(0.7)) * 0.8 + 0.2)
+            vx = self.slide_dir * CLK.v(2.1) * (self.slide_t / float(CLK.sec(0.7)) * 0.8 + 0.2)
             if self.slide_t == 0 or not self.grounded:
                 self.slide_t = 0
             self.slide_hit()

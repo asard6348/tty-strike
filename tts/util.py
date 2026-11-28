@@ -1,6 +1,30 @@
+import importlib
 import math
 import random
 import re
+
+try:
+    ENGINE_CALLBACKS = importlib.import_module('ttyengine.components.physics')._CB
+except (ImportError, AttributeError):
+    ENGINE_CALLBACKS = [0]
+
+
+def quiet_ghost(fn):
+    def ghost(partner):
+        ENGINE_CALLBACKS[0] -= 1
+        return fn(partner)
+    return ghost
+
+
+def quiet_joints(objs):
+    for o in objs:
+        joint = getattr(o, 'joint', None)
+        cb = getattr(joint, '_ghostcb', None)
+        if cb is None:
+            continue
+        wrapped = quiet_ghost(cb)
+        o._ghosts[:] = [wrapped if g is cb else g for g in o._ghosts]
+        joint._ghostcb = wrapped
 
 # ---------------------------------------------------------------- CLOCK
 class Clock:
