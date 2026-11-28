@@ -11,6 +11,7 @@ from .term import COLOR_MODES, CHARSETS
 from .ui import UI, Menu, tint, shadow_color, btn, toggle, choice, sep, text_input, key_bind, slot_row
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp
 
+SKY_MARGIN = 24
 LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
                 ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
@@ -35,6 +36,8 @@ class MainMenu:
         self.panel_target = 0
         self.mode = 'main'
         self.t = 0
+        self.mouse_moved = False
+        self.cam = [0.0, 0.0]
         self.embers = []
         self.btns = []
         self.sub = None
@@ -52,23 +55,30 @@ class MainMenu:
         sc.ambient = 1.0
         sc.gravity = (0, -0.06)
         rng = random.Random(7)
-        layers = [(0.15, 0.4, 8, 16), (0.3, 0.7, 4, 10)]
+        layers = [(0.22, 0.4, 8, 16), (0.45, 0.7, 4, 10)]
         self.sky = []
+        self.sky_k = []
+        m = SKY_MARGIN
         for f, br, hmin, hmax in layers:
             heights = []
             x = 0
-            while x < W // PX + 16:
+            while x < W // PX + 2 * m + 16:
                 bw = rng.randint(2, 6)
                 heights += [rng.randint(hmin // 2, hmax // 2)] * bw
                 x += bw
             top = max(heights)
             rows = []
             for r in range(top):
-                rows.append(''.join('█' if r >= top - h else ' ' for h in heights[:W // PX + 4]))
-            o = ui.add(px('\n'.join(rows)), 0, Hh - top - 3, fg=rgb(th['far'], 0.5 + br * 0.5), z=-30 + int(f * 10))
+                rows.append(''.join('█' if r >= top - h else ' ' for h in heights[:W // PX + 2 * m + 4]))
+            o = ui.add(px('\n'.join(rows)), -PX * m, Hh - top - 3, fg=rgb(th['far'], 0.5 + br * 0.5), z=-30 + int(f * 10))
+            o.base_y = Hh - top - 3
             self.sky.append(o)
-        stars = px('\n'.join(''.join('█' if rng.random() < 0.008 else ' ' for _ in range(W // PX + 1)) for _ in range(Hh - 8)))
-        ui.add(stars, 0, 0, fg=rgb(th['accent'], 0.8), z=-45, alpha=0.45)
+            self.sky_k.append(f)
+        stars = px('\n'.join(''.join('█' if rng.random() < 0.008 else ' ' for _ in range(W // PX + 2 * m + 1)) for _ in range(Hh - 8 + 2 * m)))
+        o = ui.add(stars, -PX * m, -m, fg=rgb(th['accent'], 0.8), z=-45, alpha=0.45)
+        o.base_y = -m
+        self.sky.append(o)
+        self.sky_k.append(0.04)
         stripe = '\n'.join(''.join(' ' for _ in range(40)) for _ in range(Hh))
         ui.add(stripe, 0, 0, bg=rgb(th['sky2'], 1.0), z=-20)
         for i in range(Hh):
@@ -231,14 +241,25 @@ class MainMenu:
             else:
                 keep.append(e)
         self.embers = keep
-        for i, o in enumerate(self.sky):
-            o.sx = -PX * int(math.sin(self.t * 0.01) * (i + 1) * 1.5)
+        self.follow_cursor()
         self.animate_hero()
         if self.panel is not None:
             if abs(self.panel_x - self.panel_target) > 0.5:
                 self.panel_x += (self.panel_target - self.panel_x) * 0.35
                 self.panel.reposition(int(self.panel_x), self.panel.y)
         self.ui.sync()
+
+    def follow_cursor(self):
+        W, Hh = self.scene.dimx, self.scene.dimy
+        tx = ty = 0.0
+        if self.mouse_moved:
+            tx = (self.mx[0] - W / 2.0) * 0.28
+            ty = (self.mx[1] - Hh / 2.0) * 0.28
+        self.cam[0] += (tx - self.cam[0]) * 0.35
+        self.cam[1] += (ty - self.cam[1]) * 0.35
+        for o, f in zip(self.sky, self.sky_k):
+            o.sx = -PX * (SKY_MARGIN + int(round(f * self.cam[0] / PX)))
+            o.sy = o.base_y - int(round(f * self.cam[1]))
 
     def animate_hero(self):
         sc = self.scene
@@ -294,6 +315,7 @@ class MainMenu:
         if not self.live:
             return
         self.mx = (x, y)
+        self.mouse_moved = True
         if self.sub is not None:
             return
         if self.panel is not None:

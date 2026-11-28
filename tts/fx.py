@@ -22,6 +22,7 @@ BLOOD_ALPHA = 0.78
 BLOOD_HOLD = 1.0
 BLOOD_FADE = 2.4
 STAMP_CAP = 60
+LUNGE_CAP = 16
 
 
 class P:
@@ -43,6 +44,7 @@ class Fx:
         self.texts = []
         self.lights = []
         self.rings = []
+        self.lunges = []
         self.shake_amt = 0.0
         self.apply_cfg()
         self.lighting = cfg['graphics']['lighting']
@@ -186,6 +188,7 @@ class Fx:
         self.parts = keep
         self.update_stains()
         self.update_rings()
+        self.update_lunges()
         k2 = []
         for item in self.texts:
             item[1] -= 1
@@ -463,6 +466,33 @@ class Fx:
         rows = [''.join(grid.get((x, y), ' ') for x in range(xa, xb + 1)) for y in range(yb, ya - 1, -1)]
         return '\n'.join(rows), xa, yb
 
+    def lunge(self, origin, angle, reach, color, size=7, alpha=0.85, life=0.18):
+        if len(self.lunges) >= LUNGE_CAP:
+            return None
+        ux, uy = math.cos(angle), math.sin(angle) * 0.5
+        ox, oy = origin
+        text, x, y = self.streak(ox - ux * size, oy - uy * size, ox, oy)
+        o = self.scene.obj().create(text, x, y, fg=color, z=34, alpha=alpha)
+        o.transform.fade(0, time=life, discard=True)
+        self.lunges.append([o, float(x), float(y), ux * reach, uy * reach, 0, max(2, CLK.sec(life))])
+        return o
+
+    def update_lunges(self):
+        keep = []
+        for item in self.lunges:
+            o, x0, y0, dx, dy, t, total = item
+            if getattr(o, 'transform', None) is None:
+                continue
+            item[5] = t = t + 1
+            if t >= total:
+                o.discard()
+                continue
+            k = 1.0 - (1.0 - t / float(total)) ** 2
+            o.transform.x = x0 + dx * k
+            o.transform.y = y0 + dy * k
+            keep.append(item)
+        self.lunges = keep
+
     def region_cells(self, test, x0, x1, y0, y1):
         return [(x, y) for y in range(int(y0), int(y1) + 1) for x in range(int(x0), int(x1) + 1) if test(x, y)]
 
@@ -516,4 +546,7 @@ class Fx:
             if r[5] is not None:
                 r[5].discard()
         self.rings = []
+        for item in self.lunges:
+            item[0].discard()
+        self.lunges = []
         self.parts, self.stains, self.texts, self.lights = [], [], [], []

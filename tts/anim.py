@@ -198,13 +198,34 @@ def locomotion(f, F, phi, P, crouched, airborne, stunned):
         P['larm'] = -swing - 6 * s - (s * 10 if run else 0)
         P['rarm'] = swing + 6 * s + (s * 10 if run else 0)
         return
-    P['lthigh'] = -3 * sway * F
-    P['rthigh'] = 3 * sway * F
-    P['lshin'] = F * (2 + 1.5 * sway)
-    P['rshin'] = F * (2 - 1.5 * sway)
-    P['lean'] = F * (1.2 + 0.9 * breath)
-    P['head'] = -F * 1.5 * math.sin(tick * 0.05 + f.var)
-    arms_fwd(P, F, 6 + 3 * breath + 2 * sway, 3 - 2.5 * breath)
+    idle_pose(f, F, P, tick, breath, sway)
+
+
+def idle_pose(f, F, P, tick, breath, sway):
+    f.idle_t = f.idle_t + (tick - f.idle_last) if 0 < tick - f.idle_last <= 2 else 0
+    f.idle_last = tick
+    t = f.idle_t
+    shift = math.sin(t * 0.021 + f.var * 2.3)
+    cycle = CLK.sec(6.5)
+    span = CLK.sec(1.8)
+    n, r = divmod(t + int(f.var * 997) % cycle, cycle)
+    env = math.sin(math.pi * r / span) ** 2 if r < span else 0.0
+    kind = (n + int(f.var * 13)) % 3
+    look = stretch = step = 0.0
+    if t > CLK.sec(1.5):
+        if kind == 0:
+            look = env
+        elif kind == 1:
+            stretch = env
+        else:
+            step = env
+    P['lthigh'] = F * (-3 * sway - 4 * shift - 14 * step)
+    P['rthigh'] = F * (3 * sway + 4 * shift)
+    P['lshin'] = F * (2 + 1.5 * sway + 3 * max(0.0, shift) + 10 * step)
+    P['rshin'] = F * (2 - 1.5 * sway + 3 * max(0.0, -shift))
+    P['lean'] = F * (1.2 + 1.8 * breath + 1.5 * shift - 7 * stretch + 3 * step)
+    P['head'] = -F * (1.5 * math.sin(tick * 0.05 + f.var) + 16 * look * math.sin(2 * math.pi * r / span) - 5 * stretch)
+    arms_fwd(P, F, 6 + 4 * breath + 2 * sway + 46 * stretch, 3 - 3 * breath + 38 * stretch)
 
 
 def adapt_legs(f, F, P, crouched, airborne, stunned):

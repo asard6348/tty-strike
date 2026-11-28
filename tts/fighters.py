@@ -178,6 +178,8 @@ class Fighter:
         self.land_total = 1
         self.getup_t = 0
         self.getup_total = 1
+        self.idle_t = 0
+        self.idle_last = 0
         self.atk_strike = 1
         self.punch_side = 0
         self.swing_ang = 0.0
@@ -1277,6 +1279,20 @@ class Fighter:
         box = (ox - rout, ox + rout, oy - rout * 0.5, oy + rout * 0.5)
         return sector_test(ox, oy, mid, half, rin, rout), box, (ox, oy, mid, half, rin, rout)
 
+    def limb_lunge(self, ox, oy, mid, rout):
+        if self.atk_kind == 'kick':
+            name, push, reach = 'lshin', 3.0, rout * 0.95
+        else:
+            name, push, reach = ('lforearm' if self.punch_side == 0 else 'rforearm'), 1.5, rout * 0.9
+        part = self.fig.parts.get(name)
+        if part is None or name in self.severed:
+            start = (ox, oy)
+        else:
+            px_, py_ = part.transform.center()
+            start = (px_ + math.cos(mid) * push, py_ + math.sin(mid) * push * 0.5)
+        color = mix(self.spec['armor'], (255, 255, 255), 0.55)
+        self.game.fx.lunge(start, mid, reach, color, size=9 if self.atk_kind == 'kick' else 7)
+
     def melee_strike(self):
         game = self.game
         w = self.w
@@ -1291,7 +1307,7 @@ class Fighter:
         region, box, (ox, oy, mid, half, rin, rout) = self.melee_shape()
         r = game.combat.melee(self, ww, box, face, dmg, 'blade' if (self.atk_kind == 'swing' and w.get('blade')) else 'blunt', self.atk_hit, force, region, push_all=self.atk_kind == 'kick')
         if self.atk_kind != 'swing' and cfg['graphics']['trails']:
-            game.fx.slash(sector_test(ox, oy, mid, half, rout * 0.35, rout), box)
+            self.limb_lunge(ox, oy, mid, rout)
         if r > 0:
             game.sfx.play(snd, 0.8, at=(cx, cy))
             game.stat('melee_hits')
