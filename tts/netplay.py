@@ -349,7 +349,6 @@ class ClientView:
         self.hello = {}
         self.over = None
         self.gone = False
-        self.mouse = None
         self.moved = False
         self.aim_a = 0.0
         self.face = 1
