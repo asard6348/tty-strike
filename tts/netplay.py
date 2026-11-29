@@ -382,6 +382,18 @@ class ClientView:
             self.node.close()
         except Exception:
             pass
+        for w in list(self.session.worlds):
+            if w is not self.own:
+                w.unregister()
+        self.rscene = None
+        self.own.autobg = True
+
+    def on_resize(self):
+        self.cam = None
+        self.mouse_pos = (min(self.mouse_pos[0], self.scene.dimx - 1), min(self.mouse_pos[1], self.scene.dimy - 1))
+        if self.menu is not None:
+            self.menu.relayout()
+        self.ui.sync()
 
     def on_tick(self, peer, data):
         if data.get('c'):

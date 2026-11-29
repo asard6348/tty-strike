@@ -221,7 +221,7 @@ class App:
         scr = self.screen
         if scr is None:
             return
-        if scr is self.game:
+        if scr is self.game or hasattr(scr, 'on_resize'):
             scr.on_resize()
             return
         kind = type(scr)
@@ -243,8 +243,8 @@ class App:
             new.refresh_buttons()
         elif kind is Settings:
             scr.build()
-        else:
-            self.swap(lambda: kind(self))
+        elif kind is Credits:
+            self.swap(lambda: Credits(self))
 
     def update(self):
         scr = self.screen
