@@ -18,6 +18,7 @@ KINDS = {
     'ember': dict(chars='█', alpha=0.85, grav=0.01, life=(0.6, 1.4), solid=False, stain=False),
     'glint': dict(chars='█', alpha=0.85, grav=-0.01, life=(0.4, 0.9), solid=False, stain=False),
     'heal': dict(chars='+', alpha=0.9, grav=-0.012, life=(0.7, 1.3), solid=False, stain=False),
+    'star': dict(chars='*', alpha=0.9, grav=-0.008, life=(0.5, 1.0), solid=False, stain=False),
     'shell': dict(chars='█', alpha=0.9, grav=0.04, life=(0.4, 0.8), solid=False, stain=False),
 }
 CAPS = (0, 70, 160, 320)
@@ -99,7 +100,7 @@ class Fx:
     def fire(self, x, y, n=3, vx=0.0, vy=0.0):
         self.emit('fire', x, y, vx, vy + 0.1, random.choice(((255, 200, 60), (255, 120, 30), (255, 70, 20))), n, 0.3, 0.8, z=31)
 
-    def item_glow(self, kind, x, y, color):
+    def item_glow(self, kind, x, y, color, hw=1.0):
         if kind == 'medkit':
             self.emit('heal', x, y + 1, 0, 0.12, color, 1, 0.12, 0.5, z=31)
         elif kind == 'ammo':
@@ -109,7 +110,9 @@ class Fx:
         elif kind == 'grenade':
             self.emit('spark', x, y + 1, 0, 0.12, color, 1, 0.3, 0.6, z=31, life=(0.2, 0.45))
         else:
-            self.emit('glint', x + rnd(-2, 2), y, 0, 0.08, mix(color, (255, 255, 255), 0.4), 1, 0.05, 0.4, z=31)
+            bright = mix(color, (255, 255, 255), 0.5)
+            self.emit('star', x + rnd(-hw, hw), y + 1, 0, 0.1, bright, 1, 0.06, 0.4, z=31)
+            self.emit('glint', x + rnd(-hw, hw), y, 0, 0.08, color, 1, 0.05, 0.4, z=31)
 
     def item_burst(self, kind, x, y, color):
         if kind == 'medkit':
@@ -119,7 +122,8 @@ class Fx:
         elif kind == 'grenade':
             self.emit('spark', x, y, 0, 0.2, color, 8, 0.7, 1.0, z=32)
         else:
-            self.emit('glint', x, y, 0, 0.2, mix(color, (255, 255, 255), 0.4), 9, 0.7, 1.0, z=31, life=(0.5, 1.1))
+            self.emit('star', x, y, 0, 0.2, mix(color, (255, 255, 255), 0.5), 5, 0.7, 1.0, z=31, life=(0.5, 1.1))
+            self.emit('glint', x, y, 0, 0.2, color, 6, 0.7, 1.0, z=31, life=(0.5, 1.1))
 
     def boom(self, x, y, radius):
         n = int(radius * 12)
@@ -204,7 +208,7 @@ class Fx:
             t = p.o.transform
             t.x, t.y = nx, ny
             ratio = p.life / p.max
-            if p.kind in ('smoke', 'dust', 'fire', 'spark', 'glint', 'heal', 'shell') and ratio < 0.4 and p.stage == 0:
+            if p.kind in ('smoke', 'dust', 'fire', 'spark', 'glint', 'heal', 'shell', 'star') and ratio < 0.4 and p.stage == 0:
                 p.stage = 1
                 t.fg = mix(p.color, (20, 20, 30), 0.6)
             keep.append(p)

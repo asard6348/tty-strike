@@ -183,6 +183,8 @@ class Fighter:
         self.atk_strike = 1
         self.punch_side = 0
         self.swing_ang = 0.0
+        self.atk_aim = 90.0
+        self.kick_up = True
         self.atk_shift = 0
         self.prev_seg = None
         self.last_pos = None
@@ -1231,6 +1233,8 @@ class Fighter:
             self.atk_t -= 1
             total = self.atk_total
             frame = total - self.atk_t
+            if frame < self.atk_strike:
+                self.atk_aim = anim.aim_arm(self.aim_phi)
             if frame == self.atk_strike:
                 self.melee_strike()
             if self.atk_t == 0:
@@ -1265,33 +1269,33 @@ class Fighter:
             game.sfx.play('empty', 0.5, at=self.center())
             self.start_reload()
 
-    def begin_melee(self, kind, anim, rate, dur):
-        self.atk_kind = anim
+    def begin_melee(self, kind, style, rate, dur):
+        self.atk_kind = style
         self.atk_total = max(4, CLK.sec(dur))
         self.atk_t = self.atk_total
-        self.atk_strike = max(1, int(self.atk_total * (0.58 if anim == 'kick' else 0.45)))
+        self.atk_strike = max(1, int(self.atk_total * (0.58 if style == 'kick' else 0.45)))
         self.cool = CLK.sec(rate)
         self.atk_hit = set()
-        if anim != 'kick':
+        self.atk_aim = anim.aim_arm(self.aim_phi)
+        self.kick_up = math.sin(self.aim_phi) > -0.2
+        if style != 'kick':
             self.punch_side ^= 1   # alternates jab / cross and the katana's two cuts
         self.prev_seg = None
         self.game.sfx.play('whoosh', 0.35, at=self.center())
 
     def melee_shape(self):
         face = 1 if math.cos(self.aim_phi) >= 0 else -1
-        base = 0.0 if face > 0 else math.pi
-        rel = (self.aim_phi - base + math.pi) % (2 * math.pi) - math.pi
         cx, cy = self.center()
         cx -= self.atk_shift   # leaning in must not add reach
         if self.atk_kind == 'kick':
             ox, oy = cx + face * 0.5, cy - 1.0
-            mid, half, rin, rout = base - 0.28 * face + clamp(rel, -0.6, 0.6) * 0.35, 0.62, 2.0, 18.0
+            mid, half, rin, rout = math.atan2(1 if self.kick_up else -1, face), 0.62, 2.0, 18.0
         elif self.atk_kind == 'swing':
             ox, oy = cx, cy + 1.2
-            mid, half, rin, rout = base + clamp(rel, -0.5, 0.5), 1.45, 1.0, 10.0 + self.w.get('reach', 3) * 2.4
+            mid, half, rin, rout = self.aim_phi, 1.45, 1.0, 10.0 + self.w.get('reach', 3) * 2.4
         else:
             ox, oy = cx + face * 0.5, cy + 1.2
-            mid, half, rin, rout = base + clamp(rel, -0.7, 0.7), 0.64, 2.0, 15.0
+            mid, half, rin, rout = self.aim_phi, 0.64, 2.0, 15.0
         box = (ox - rout, ox + rout, oy - rout * 0.5, oy + rout * 0.5)
         return sector_test(ox, oy, mid, half, rin, rout), box, (ox, oy, mid, half, rin, rout)
 
@@ -1308,7 +1312,7 @@ class Fighter:
             dmg, force, snd, ww = 8, 1.2, 'punch', {'stun': 0.0}
         region, box, (ox, oy, mid, half, rin, rout) = self.melee_shape()
         sight = game.world.sight(cx, oy, box)
-        r = game.combat.melee(self, ww, box, face, dmg, 'blade' if (self.atk_kind == 'swing' and w.get('blade')) else 'blunt', self.atk_hit, force, region, push_all=self.atk_kind == 'kick', sight=sight)
+        r = game.combat.melee(self, ww, box, face, dmg, 'blade' if (self.atk_kind == 'swing' and w.get('blade')) else 'blunt', self.atk_hit, force, region, push_all=self.atk_kind == 'kick', sight=sight, aim=(math.cos(mid), math.sin(mid)))
         if self.atk_kind != 'swing' and cfg['graphics']['trails']:
             game.fx.slash(sector_test(ox, oy, mid, half, rout * 0.35, rout), box, sight=sight)
         if r > 0:

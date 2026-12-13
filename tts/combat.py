@@ -453,7 +453,7 @@ class Combat:
             return
         k = min(force, 4.0) * 0.3
         ph.xvel += dirx * k * ph.mass
-        ph.yvel += lift * k * ph.mass
+        ph.yvel += max(lift, -0.5) * k * ph.mass
 
     def wake_obj(self, o):
         ph = getattr(o, 'physics', None)
@@ -469,13 +469,15 @@ class Combat:
             return True
         return False
 
-    def melee(self, attacker, wdef, box, dirx, dmg, kind, hit_set, force=1.0, region=None, push_all=False, sight=None):
+    def melee(self, attacker, wdef, box, dirx, dmg, kind, hit_set, force=1.0, region=None, push_all=False, sight=None, aim=None):
         game = self.game
         world = game.world
         x0, x1, y0, y1 = box
         parts = game.part_map
         hits = 0
         vis = sight[0] if sight else None
+        ay = aim[1] if aim else 0.0
+        hx = dirx * max(0.25, abs(aim[0])) if aim else dirx
 
         def ok(cx, cy):
             return (region is None or region(cx, cy)) and (vis is None or vis(cx, cy))
@@ -505,13 +507,13 @@ class Combat:
                 hit_set.add(f)
                 if f.dead and f.asleep_body:
                     f.wake_body()
-                self.hit_part(attacker, o, dmg, px[0], px[1], dirx, 0.15, kind, force)
+                self.hit_part(attacker, o, dmg, px[0], px[1], hx, 0.15 + ay * 0.6, kind, force)
                 if f.fig is not None:
                     if f.dead or f.fig.ragdolled:
                         for bp in f.fig.parts.values():
-                            self.knock(bp, dirx, force * 0.8, 0.3)
+                            self.knock(bp, hx, force * 0.8, 0.3 + ay * 0.5)
                     else:
-                        f.push(dirx * min(force, 3.0) * 0.12, 0.0)
+                        f.push(hx * min(force, 3.0) * 0.12, ay * min(force, 3.0) * 0.08)
                 if wdef.get('stun') and not f.dead:
                     f.stun(wdef['stun'])
                 if not f.dead and f.fig is not None and force > 1.4:
@@ -526,7 +528,7 @@ class Combat:
                     world.damage_prop(o, dmg * 1.4, (x0 + x1) / 2, (y0 + y1) / 2)
                     if push_all:
                         self.wake_obj(o)
-                    self.knock(o, dirx, force * 1.4, 0.35)
+                    self.knock(o, hx, force * 1.4, 0.35 + ay * 0.6)
                     hits += 1
             elif tk in ('solid', 'debris') and wdef.get('terrain') and o not in hit_set:
                 if getattr(o, 'physics', None) is None:
@@ -545,13 +547,13 @@ class Combat:
                     hit_set.add(o)
                     if push_all:
                         self.wake_obj(o)
-                    self.knock(o, dirx, force * 1.6, 0.6)
+                    self.knock(o, hx, force * 1.6, 0.6 + ay * 0.6)
                     hits += 1
             elif tk == 'gib':
                 hit_set.add(o)
                 game.wake_gib(o)
-                o.physics.xvel += dirx * force * o.physics.mass * 0.8
-                o.physics.yvel += 0.3 * o.physics.mass
+                o.physics.xvel += hx * force * o.physics.mass * 0.8
+                o.physics.yvel += (0.3 + ay * 0.5) * o.physics.mass
             elif push_all and getattr(o, 'physics', None) is not None and getattr(o, 'transform', None) is not None and tk != 'hitbox':
                 if not (o.physics.dynamic or o in world.debris):
                     continue
@@ -559,6 +561,6 @@ class Combat:
                 if any(x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy) for cx, cy in cells):
                     hit_set.add(o)
                     self.wake_obj(o)
-                    self.knock(o, dirx, force * 1.4, 0.45)
+                    self.knock(o, hx, force * 1.4, 0.45 + ay * 0.6)
                     hits += 1
         return hits

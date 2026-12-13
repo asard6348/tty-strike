@@ -436,10 +436,10 @@ class World:
         fx = self.game.fx
         for o in self.items:
             t = getattr(o, 'transform', None)
-            if t is None or abs(t.x - cx) > reach or random.random() > 0.4:
+            if t is None or abs(t.x - cx) > reach or random.random() > (0.75 if o.ik == 'weapon' else 0.4):
                 continue
-            x, y = t.center()
-            fx.item_glow(o.ik, x, y + 1, self.item_color(o))
+            x, y, hw, hh = t.extent()
+            fx.item_glow(o.ik, x, y + 1, self.item_color(o), hw)
 
     def remove_item(self, o):
         if o in self.items:

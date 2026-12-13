@@ -11,6 +11,24 @@ KICK = [
     (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
 ]
 
+KICK_UP = [
+    (0.00, dict(lean=0, head=0, kth=4, ksh=6, pth=-4, psh=6, af=25, ab=25)),
+    (0.30, dict(lean=16, head=-4, kth=-32, ksh=96, pth=10, psh=18, af=-20, ab=70)),
+    (0.42, dict(lean=14, head=-3, kth=-36, ksh=104, pth=12, psh=20, af=-26, ab=76)),
+    (0.58, dict(lean=-38, head=12, kth=135, ksh=4, pth=-4, psh=24, af=124, ab=-92)),
+    (0.76, dict(lean=-30, head=10, kth=126, ksh=8, pth=-4, psh=26, af=116, ab=-84)),
+    (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
+]
+
+KICK_DOWN = [
+    (0.00, dict(lean=0, head=0, kth=4, ksh=6, pth=-4, psh=6, af=25, ab=25)),
+    (0.30, dict(lean=14, head=-4, kth=-40, ksh=84, pth=10, psh=18, af=-20, ab=70)),
+    (0.42, dict(lean=12, head=-3, kth=-44, ksh=92, pth=12, psh=20, af=-26, ab=76)),
+    (0.58, dict(lean=6, head=-2, kth=46, ksh=6, pth=-4, psh=24, af=70, ab=-30)),
+    (0.76, dict(lean=4, head=-1, kth=42, ksh=10, pth=-4, psh=26, af=64, ab=-26)),
+    (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
+]
+
 GETUP = [
     (0.00, dict(lean=48, head=26, lth=96, lsh=118, rth=54, rsh=96, la=-34, ra=-74)),
     (0.35, dict(lean=40, head=20, lth=100, lsh=112, rth=72, rsh=88, la=24, ra=-20)),
@@ -133,7 +151,7 @@ def attack_pose(f, F, P, t, planted):
     P['follow'] = 0.85
     P['limb_w'] = 1.0
     if kind == 'kick':
-        k = keyframes(KICK, t)
+        k = keyframes(KICK_UP if f.kick_up else KICK_DOWN, t)
         P['lthigh'], P['lshin'] = -F * k['kth'], F * k['ksh']
         P['rthigh'], P['rshin'] = -F * k['pth'], F * k['psh']
         arms_fwd(P, F, k['af'], k['ab'])
@@ -149,15 +167,32 @@ def attack_pose(f, F, P, t, planted):
         if move is KATANA and f.punch_side:
             move = KATANA_UP
         k = keyframes(move, t)
-        f.swing_ang = -F * k['blade']
-    P[lead + 'arm'], P[rear + 'arm'] = -F * k['a'], -F * k['b']
+    turn = (f.atk_aim - 90.0) * aim_weight(t)
+    a = k['a'] + turn
+    b = k['b'] + turn * clampf((k['b'] - 30.0) / 60.0, 0.0, 1.0)
+    if kind != 'punch':
+        f.swing_ang = -F * (k['blade'] + turn)
+    P[lead + 'arm'], P[rear + 'arm'] = -F * a, -F * b
     P[lead + 'bend'], P[rear + 'bend'] = k['ae'], k['be']
-    P['lean'] = F * k['lean']
-    P['head'] = F * k['head']
+    P['lean'] = F * k['lean'] - F * 0.22 * turn
+    P['head'] = F * k['head'] - F * 0.1 * turn
     if planted:
         P[lead + 'thigh'], P[lead + 'shin'] = -F * k['fth'], F * k['fsh']
         P[rear + 'thigh'], P[rear + 'shin'] = -F * k['rth'], F * k['rsh']
         f.atk_shift = F * int(round(k['shift']))
+
+
+def aim_weight(t):
+    if t < 0.35:
+        return ease(t / 0.35)
+    if t <= 0.65:
+        return 1.0
+    return 1.0 - ease((t - 0.65) / 0.35)
+
+
+def aim_arm(phi):
+    F = 1 if math.cos(phi) >= 0 else -1
+    return clampf(-F * arm_angle_of(phi), 0.0, 180.0)
 
 
 def getup_pose(f, F, P):
