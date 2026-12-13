@@ -536,6 +536,8 @@ class Game:
         if self.tick % 60 == 0:
             self.deactivate_far()
         self.update_gibs()
+        if self.tick % 10 == 0:
+            self.drop_unsupported()
         if self.mode == 'play' and pl and not pl.dead:
             self.check_exit(pl)
         self.finish_frame()
@@ -543,6 +545,24 @@ class Game:
     def finish_frame(self):
         self.update_hud()
         self.ui.sync()
+
+    def drop_unsupported(self):
+        """anything left hanging in the air starts falling again"""
+        self.world.drop_unsupported()
+        for f in self.fighters:
+            if f.dead and f.asleep_body and f.can_fall and not self.world.supported(f.body_objs()):
+                f.wake_body()
+        for g in list(self.gibs_still):
+            if getattr(g, 'physics', None) is not None and not self.world.supported([g]):
+                self.wake_gib(g)
+
+    def wake_gib(self, g):
+        if g not in self.gibs_still:
+            return
+        self.gibs_still.remove(g)
+        g.physics.dynamic = True
+        g.gib_t, g.rest = CLK.sec(2), 0
+        self.gibs.append(g)
 
     def update_gibs(self):
         keep = []
@@ -557,11 +577,13 @@ class Game:
                 p.yvel *= CLK.v(5.0) / sp
             calm = abs(p.xvel) + abs(p.yvel) + abs(p.avel) < 0.03 * max(1, p.mass)
             g.rest = (getattr(g, 'rest', 0) + 1) if calm else 0
-            if g.gib_t <= 0 or g.rest > 12:
+            if g.transform.y < -(H + 20):
+                g.discard()
+                continue
+            if (g.gib_t <= 0 or g.rest > 12) and self.world.supported([g]):
                 p.dynamic = False
                 p.xvel = p.yvel = p.avel = 0
-                if g.gib_t > 0:
-                    self.gibs_still.append(g)
+                self.gibs_still.append(g)   # every resting piece stays tracked, so it can be woken again
                 continue
             if self.tick % 5 == 0 and random.random() < 0.3 and abs(g.physics.yvel) + abs(g.physics.xvel) > 0.2:
                 t = g.transform

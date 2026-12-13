@@ -1952,8 +1952,14 @@ class Fighter:
                 self.game.fx.fire(cx + rnd(-1.5, 1.5), cy + rnd(-1, 2), 1)
         if self.dead_t > CLK.sec(1.8) and self.dead_t % 8 == 0:
             p = self.root.physics
-            if ((abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) < 0.06 and self.fig.grounded) or self.dead_t > CLK.sec(5) or self.view_gap() > 30:
+            settled = (abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) < 0.06 and self.fig.grounded
+            if (settled or self.dead_t > CLK.sec(5) or self.view_gap() > 30) and self.game.world.supported(self.body_objs()):
                 self.sleep_body()
+
+    can_fall = True
+
+    def body_objs(self):
+        return [p for p in self.fig.parts.values() if getattr(p, 'physics', None) is not None]
 
     def sleep_body(self):
         self.asleep_body = True
@@ -2157,7 +2163,7 @@ class Machine(Fighter):
 
     def update_dead(self):
         self.dead_t += 1
-        if self.dead_t > CLK.sec(2.5) and not self.asleep_body:
+        if self.dead_t > CLK.sec(2.5) and not self.asleep_body and (not self.can_fall or self.game.world.supported(self.body_objs())):
             self.asleep_body = True
             if getattr(self.root, 'physics', None):
                 self.root.physics.dynamic = False
@@ -2165,10 +2171,18 @@ class Machine(Fighter):
             cx, cy = self.center()
             self.game.fx.smoke(cx, cy + 1, 1)
 
+    @property
+    def can_fall(self):
+        return self.spec['size'] == 'drone'
+
+    def body_objs(self):
+        return [self.root] if getattr(self.root, 'physics', None) is not None else []
+
     def wake_body(self):
         self.asleep_body = False
         self.dead_t = 0
-        self.root.physics.dynamic = True
+        if self.can_fall:
+            self.root.physics.dynamic = True
 
     def go_ragdoll(self, sec):
         pass

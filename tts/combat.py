@@ -491,7 +491,7 @@ class Combat:
                     continue
             if o in parts:
                 f, name = parts[o]
-                if not self.can_hit(attacker, f):
+                if not (f.dead or self.can_hit(attacker, f)):   # team rules protect the living, not bodies
                     continue
                 cells = o.physics.getpixels()
                 px = next(((cx, cy) for cx, cy in cells if x0 <= cx <= x1 and y0 <= cy <= y1 and ok(cx, cy)), None)
@@ -551,6 +551,7 @@ class Combat:
                     hits += 1
             elif tk == 'gib':
                 hit_set.add(o)
+                game.wake_gib(o)
                 o.physics.xvel += dirx * force * o.physics.mass * 0.8
                 o.physics.yvel += 0.3 * o.physics.mass
             elif push_all and getattr(o, 'physics', None) is not None and getattr(o, 'transform', None) is not None and tk != 'hitbox':

@@ -447,6 +447,34 @@ class World:
                     cells[c] = o
         self.pcells, self.pbounds = cells, bounds
 
+    def supported(self, objs):
+        """is any of these objects (taken as one body) resting on something that is not moving itself?"""
+        own = set(objs)
+        cells = set()
+        for o in own:
+            cells.update(o.physics.getpixels())
+        for cx, cy in cells:
+            if (cx, cy - 1) in cells:
+                continue
+            for o in self.scene._broad.near(cx, cx, cy - 1, cy - 1):
+                ph = getattr(o, 'physics', None)
+                if o in own or ph is None or getattr(o, 'tk', None) == 'hitbox' or ph.phantom or ph.dynamic or not ph.solid:
+                    continue
+                if (cx, cy - 1) in ph.getpixels():
+                    return True
+        return False
+
+    def drop_unsupported(self):
+        """wake sleeping props and items whose support has gone. Only those that have rested on something before:
+        level decorations that were placed hanging in the air stay where they are."""
+        for o in self.props + self.items:
+            if getattr(o, 'physics', None) is None or o.physics.dynamic or getattr(o, 'pk', None) == 'exit':
+                continue
+            if self.supported([o]):
+                o.stood = True
+            elif getattr(o, 'stood', False):
+                self.wake_prop(o)
+
     def terrain_at(self, cx, cy):
         for o in self.scene._broad.near(cx, cx, cy, cy):
             if getattr(o, 'tk', None) in ('solid', 'debris', 'prop'):
@@ -797,6 +825,12 @@ class World:
                 t = f.root.transform
                 if abs(t.x - x) < r and abs(t.y - y) < r * 0.7:
                     f.wake_body()
+        for g in list(self.game.gibs_still):
+            if getattr(g, 'transform', None) is None:
+                continue
+            t = g.transform
+            if abs(t.x - x) < r and abs(t.y - y) < r * 0.7:
+                self.game.wake_gib(g)
 
     def add_debris_text(self, mat, x, y, text, vx=0, vy=0):
         o = self.add_solid(mat, x, y, text, False)
@@ -880,7 +914,7 @@ class World:
             if abs(p.xvel) + abs(p.yvel) + abs(p.avel) < 0.02 * max(1, p.mass):
                 n += 1
                 self.awake[o] = n
-                if n > 24:
+                if n > 24 and self.supported([o]):   # never fall asleep in mid-air
                     p.dynamic = False
                     p.xvel = p.yvel = p.avel = 0
                     if getattr(o, 'pk', None) in SOFT_PROPS:
