@@ -410,7 +410,7 @@ class Combat:
             fang = math.atan2((fcy - y) * 2, fcx - x)
             fdx, fdy = math.cos(fang), math.sin(fang)
             for name, part in list(f.parts.items()):
-                if name in f.detached():
+                if name in f.detached() or getattr(part, 'transform', None) is None:
                     continue
                 t = part.transform
                 cx, cy = t.center()
@@ -482,7 +482,7 @@ class Combat:
         def ok(cx, cy):
             return (region is None or region(cx, cy)) and (vis is None or vis(cx, cy))
         for o in world.objs_in(x0, x1, y0, y1):
-            if o in hit_set:
+            if o in hit_set or getattr(o, 'transform', None) is None:
                 continue
             tk = getattr(o, 'tk', None)
             if vis is not None and tk in ('item', 'gib') and getattr(o, 'transform', None) is not None:
