@@ -183,6 +183,7 @@ class Fighter:
         self.atk_strike = 1
         self.punch_side = 0
         self.swing_ang = 0.0
+        self.atk_shift = 0
         self.prev_seg = None
         self.last_pos = None
         self.ai = ai
@@ -456,7 +457,10 @@ class Fighter:
         bt.rotation = 0
         tt = fig.parts['torso'].transform
         bx, by = iround(bt.x), iround(bt.y)
-        dx, dy = bx - tt.x, (by - self.head_h) - tt.y
+        shift = self.atk_shift   # visual lean into a strike; the hitbox stays put
+        if shift and any(self.game.world.terrain_at(bx + shift + (self.box_w - 1 if shift > 0 else 0), by - j) for j in range(self.box_h)):
+            shift = 0
+        dx, dy = bx + shift - tt.x, (by - self.head_h) - tt.y
         if dx or dy:
             fig.move(dx, dy)
         self.snap_limbs()
@@ -1092,6 +1096,7 @@ class Fighter:
                 bend_l = bend_r = 24.0
             else:
                 bend_l, bend_r = self.forearm_bend(P['larm'], aimface, aiming), self.forearm_bend(P['rarm'], aimface, aiming)
+                bend_l, bend_r = P.get('lbend', bend_l), P.get('rbend', bend_r)
             P['lforearm'], P['rforearm'] = -aimface * bend_l, -aimface * bend_r
             arms = {'larm': P['larm'] - tilt, 'rarm': P['rarm'] - tilt, 'lforearm': P['lforearm'], 'rforearm': P['rforearm']}
             body = {'lthigh': P['lthigh'] - tilt, 'rthigh': P['rthigh'] - tilt, 'lshin': P['lshin'], 'rshin': P['rshin'], 'head': P['head'] - tilt}
@@ -1257,8 +1262,8 @@ class Fighter:
         self.atk_strike = max(1, int(self.atk_total * (0.58 if anim == 'kick' else 0.45)))
         self.cool = CLK.sec(rate)
         self.atk_hit = set()
-        if anim == 'punch':
-            self.punch_side ^= 1
+        if anim != 'kick':
+            self.punch_side ^= 1   # alternates jab / cross and the katana's two cuts
         self.prev_seg = None
         self.game.sfx.play('whoosh', 0.35, at=self.center())
 
@@ -1267,6 +1272,7 @@ class Fighter:
         base = 0.0 if face > 0 else math.pi
         rel = (self.aim_phi - base + math.pi) % (2 * math.pi) - math.pi
         cx, cy = self.center()
+        cx -= self.atk_shift   # leaning in must not add reach
         if self.atk_kind == 'kick':
             ox, oy = cx + face * 0.5, cy - 1.0
             mid, half, rin, rout = base - 0.28 * face + clamp(rel, -0.6, 0.6) * 0.35, 0.62, 2.0, 18.0
@@ -1314,7 +1320,7 @@ class Fighter:
         if self.atk_t > 0 and self.atk_kind == 'swing' and self.gun_o is not None and cfg['graphics']['trails']:
             t = 1.0 - self.atk_t / float(self.atk_total)
             seg = (self.hand, self.muzzle)
-            if 0.2 <= t <= 0.85 and self.prev_seg is not None:
+            if 0.3 <= t <= 0.75 and self.prev_seg is not None:
                 cx, cy = self.center()
                 self.game.fx.swoosh(self.prev_seg[0], self.prev_seg[1], seg[0], seg[1], mix(self.w.get('color', (240, 240, 240)), (255, 255, 255), 0.4), origin=(cx, cy + 1.2))
             self.prev_seg = seg

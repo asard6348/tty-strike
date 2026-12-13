@@ -2,14 +2,6 @@ import math
 
 from .util import CLK, rnd, arm_angle
 
-PUNCH = [
-    (0.00, dict(lean=0, head=0, thr=25, grd=55, fth=4, fsh=6, bth=-4, bsh=6)),
-    (0.28, dict(lean=-10, head=4, thr=-42, grd=88, fth=16, fsh=24, bth=-28, bsh=36)),
-    (0.45, dict(lean=24, head=9, thr=94, grd=142, fth=46, fsh=10, bth=-52, bsh=12)),
-    (0.64, dict(lean=18, head=7, thr=90, grd=136, fth=40, fsh=12, bth=-46, bsh=14)),
-    (1.00, dict(lean=2, head=0, thr=28, grd=58, fth=6, fsh=8, bth=-6, bsh=8)),
-]
-
 KICK = [
     (0.00, dict(lean=0, head=0, kth=4, ksh=6, pth=-4, psh=6, af=25, ab=25)),
     (0.30, dict(lean=14, head=-4, kth=-40, ksh=84, pth=10, psh=18, af=-20, ab=70)),
@@ -26,13 +18,69 @@ GETUP = [
     (1.00, dict(lean=0, head=0, lth=4, lsh=6, rth=-4, rsh=6, la=25, ra=25)),
 ]
 
-SWING = [
-    (0.00, dict(lean=0, head=0, arm=25, fth=4, fsh=6, bth=-4, bsh=6)),
-    (0.26, dict(lean=-17, head=-6, arm=196, fth=10, fsh=22, bth=-16, bsh=28)),
-    (0.45, dict(lean=22, head=10, arm=104, fth=40, fsh=10, bth=-46, bsh=12)),
-    (0.64, dict(lean=30, head=12, arm=42, fth=42, fsh=10, bth=-48, bsh=14)),
-    (1.00, dict(lean=3, head=0, arm=26, fth=6, fsh=8, bth=-6, bsh=8)),
-]
+# Melee moves, one per weapon. Angles are in degrees, positive = forward (0 = hanging down, 180 = straight up).
+# a/ae: weapon (or lead) arm and its elbow bend, b/be: the other arm, blade: where the weapon points,
+# shift: how far the whole body moves toward the target (cells), f*/r*: front and rear leg (thigh, knee bend).
+# Every move hits at t = 0.45, which is when the game applies damage.
+_KEYS = ('t', 'lean', 'head', 'shift', 'a', 'ae', 'b', 'be', 'blade', 'fth', 'fsh', 'rth', 'rsh')
+
+
+def _move(*rows):
+    return [(r[0], dict(zip(_KEYS[1:], r[1:]))) for r in rows]
+
+
+#        t    lean head shift    a   ae     b   be  blade   fth fsh   rth rsh
+JAB = _move(
+    (0.00,   4,  0,  0.0,       35, 100,   25, 115,    0,    16, 14,  -16, 14),
+    (0.22,   2,  0,  0.0,       20, 125,   28, 118,    0,    16, 18,  -18, 18),
+    (0.45,  12,  2,  1.0,       92,   0,   20, 125,    0,    26, 20,  -26,  8),
+    (0.62,  10,  2,  1.0,       80,  22,   22, 122,    0,    24, 18,  -24, 10),
+    (1.00,   4,  0,  0.0,       35, 100,   25, 115,    0,    16, 14,  -16, 14))
+CROSS = _move(
+    (0.00,   4,  0,  0.0,       35, 100,   25, 115,    0,    16, 14,  -16, 14),
+    (0.25,  -8,  2,  0.0,       45, 100,  -30, 120,    0,    14, 16,  -14, 30),
+    (0.45,  22,  4,  1.0,       10, 130,   96,   0,    0,    34, 34,  -36,  4),
+    (0.64,  18,  4,  1.0,       14, 126,   84,  18,    0,    32, 30,  -34,  8),
+    (1.00,   4,  0,  0.0,       35, 100,   25, 115,    0,    16, 14,  -16, 14))
+KNIFE = _move(   # low, fast lunging stab
+    (0.00,   8,  0,  0.0,       30,  70,   40,  90,   95,    20, 24,  -18, 22),
+    (0.24,   0,  2,  0.0,      -35, 110,   65,  60,   90,    18, 28,  -16, 28),
+    (0.45,  28,  6,  1.0,       88,   0,  -20,  60,   90,    44, 40,  -40,  6),
+    (0.62,  24,  5,  1.0,       78,  14,  -12,  60,   88,    40, 36,  -38,  8),
+    (1.00,   8,  0,  0.0,       30,  70,   40,  90,   95,    20, 24,  -18, 22))
+BATON = _move(   # one-handed overhand crack, free arm counterbalances
+    (0.00,   4,  0,  0.0,       30,  40,   15,  45,  110,    14, 12,  -14, 12),
+    (0.27, -12, -2,  0.0,      150,  60,   70,  30,  215,    10, 10,  -14, 30),
+    (0.45,  20,  5,  1.0,       88,   8,  -35,  35,   80,    34, 30,  -30,  6),
+    (0.62,  24,  6,  1.0,       45,  12,  -40,  35,   20,    34, 34,  -30,  8),
+    (1.00,   4,  0,  0.0,       30,  40,   15,  45,  110,    14, 12,  -14, 12))
+KATANA = _move(  # two-handed diagonal cut from over the shoulder, followed through past the hip
+    (0.00,   5,  0,  0.0,       45,  45,   35,  60,  130,    18, 16,  -18, 16),
+    (0.28, -10, -3,  0.0,      165,  45,  150,  70,  230,    14, 14,  -18, 30),
+    (0.45,  18,  4,  1.0,       92,   6,   78,  22,   95,    38, 32,  -36,  4),
+    (0.66,  28,  8,  1.0,       20,  10,   10,  30,   -5,    40, 40,  -36,  8),
+    (1.00,   5,  0,  0.0,       45,  45,   35,  60,  130,    18, 16,  -18, 16))
+KATANA_UP = _move(  # the return cut, rising from the hip
+    (0.00,   5,  0,  0.0,       45,  45,   35,  60,  130,    18, 16,  -18, 16),
+    (0.28,  24,  6,  0.0,      -40,  20,  -20,  50,  -60,    30, 46,  -22, 36),
+    (0.45,  12,  2,  1.0,       88,   4,   72,  24,   92,    34, 28,  -32,  8),
+    (0.66,  -6, -4,  1.0,      155,  20,  130,  50,  175,    24, 14,  -26,  6),
+    (1.00,   5,  0,  0.0,       45,  45,   35,  60,  130,    18, 16,  -18, 16))
+AXE = _move(     # heave overhead, then chop down with bending knees
+    (0.00,   6,  0,  0.0,       40,  40,   30,  60,  125,    18, 16,  -18, 16),
+    (0.30, -18, -5,  0.0,      185,  50,  172,  70,  240,    12,  8,  -16, 22),
+    (0.45,  28,  6,  1.0,       80,   4,   66,  20,   75,    46, 54,  -30, 30),
+    (0.70,  36,  8,  1.0,       35,   8,   22,  24,   20,    52, 70,  -28, 44),
+    (1.00,   6,  0,  0.0,       40,  40,   30,  60,  125,    18, 16,  -18, 16))
+MAUL = _move(    # drag it up and back, hang, drop the whole body on it, haul it up again
+    (0.00,   8,  0,  0.0,       25,  25,   15,  40,   30,    22, 22,  -22, 22),
+    (0.18,  12,  4,  0.0,      -35,  20,  -20,  40,  -45,    28, 50,  -20, 46),
+    (0.34, -22, -6,  0.0,      182,  40,  168,  60,  245,    10,  6,  -18, 18),
+    (0.45,  36,  8,  1.0,       70,   0,   58,  12,   55,    60, 80,  -36, 36),
+    (0.72,  40, 10,  1.0,       40,   6,   28,  20,   15,    62, 90,  -34, 48),
+    (1.00,   8,  0,  0.0,       25,  25,   15,  40,   30,    22, 22,  -22, 22))
+
+SWINGS = {'knife': KNIFE, 'baton': BATON, 'katana': KATANA, 'axe': AXE, 'maul': MAUL}
 
 LEDGE = [
     (0.00, dict(lean=3, head=12, arm=176, bend=4, lth=-8, lsh=16, rth=-3, rsh=24)),
@@ -78,32 +126,38 @@ def set_legs(P, F, vals):
         P[('r' if k[0] == 'l' else 'l') + k[1:]] = -v
 
 
-def attack_pose(f, F, P, t):
+def attack_pose(f, F, P, t, planted):
+    """Overlay the attack on P. The legs are only taken over when the feet are planted: a fighter that is running,
+    jumping or crouching keeps those legs and attacks with the upper body."""
     kind = f.atk_kind
     P['follow'] = 0.85
     P['limb_w'] = 1.0
-    if kind == 'punch':
-        k = keyframes(PUNCH, t)
-        left_throws = f.punch_side == 0
-        thr, grd = k['thr'], k['grd']
-        arms_fwd(P, F, thr if left_throws else grd, grd if left_throws else thr)
-        front, back = ('lthigh', 'rthigh') if left_throws else ('rthigh', 'lthigh')
-        fs, bs = front.replace('thigh', 'shin'), back.replace('thigh', 'shin')
-        P[front], P[fs] = -F * k['fth'], F * k['fsh']
-        P[back], P[bs] = -F * k['bth'], F * k['bsh']
-    elif kind == 'kick':
+    if kind == 'kick':
         k = keyframes(KICK, t)
         P['lthigh'], P['lshin'] = -F * k['kth'], F * k['ksh']
         P['rthigh'], P['rshin'] = -F * k['pth'], F * k['psh']
         arms_fwd(P, F, k['af'], k['ab'])
+        P['lean'] = F * k['lean']
+        P['head'] = F * k['head']
+        return
+    # the arm on the side being faced holds the weapon; that leg leads and stays in front
+    lead, rear = ('r', 'l') if F > 0 else ('l', 'r')
+    if kind == 'punch':
+        k = keyframes(JAB if f.punch_side else CROSS, t)
     else:
-        k = keyframes(SWING, t)
-        arms_fwd(P, F, k['arm'], k['arm'])
-        f.swing_ang = P['larm']
-        P['lthigh'], P['lshin'] = -F * k['fth'], F * k['fsh']
-        P['rthigh'], P['rshin'] = -F * k['bth'], F * k['bsh']
+        move = SWINGS.get(f.wid, KATANA)
+        if move is KATANA and f.punch_side:
+            move = KATANA_UP
+        k = keyframes(move, t)
+        f.swing_ang = -F * k['blade']
+    P[lead + 'arm'], P[rear + 'arm'] = -F * k['a'], -F * k['b']
+    P[lead + 'bend'], P[rear + 'bend'] = k['ae'], k['be']
     P['lean'] = F * k['lean']
     P['head'] = F * k['head']
+    if planted:
+        P[lead + 'thigh'], P[lead + 'shin'] = -F * k['fth'], F * k['fsh']
+        P[rear + 'thigh'], P[rear + 'shin'] = -F * k['rth'], F * k['rsh']
+        f.atk_shift = F * int(round(k['shift']))
 
 
 def getup_pose(f, F, P):
@@ -282,9 +336,13 @@ def compute(f, phi, F, stunned, crouched, airborne):
     tick = f.game.tick
     w = f.w
     kind = w['kind']
+    f.atk_shift = 0
     if f.atk_t > 0 and f.atk_kind in ('punch', 'kick', 'swing'):
         t = 1.0 - f.atk_t / float(f.atk_total)
-        attack_pose(f, F, P, t)
+        planted = not (airborne or crouched or f.scaling or f.slide_t > 0 or abs(f.walk_v) > 0.02)
+        if f.atk_kind != 'kick':
+            locomotion(f, F, phi, P, crouched, airborne, stunned)
+        attack_pose(f, F, P, t, planted)
         return P
     if f.getup_t > 0 and not f.scaling:
         getup_pose(f, F, P)
