@@ -293,7 +293,6 @@ class Fighter:
         self.box_h = d['head'][1] + d['torso'][1] + d['thigh'][1] + d['shin'][1]
         self.cut = 0
         self.adj_y = 0.0
-        self.prev_drop = 0
         self.stoop = False
         text = px('\n'.join(['█' * self.box_w] * self.box_h))
         o = self.game.scene.obj().create(text, x, y + self.head_h, dynamic=True, z=9, friction=0.0, bounciness=0.0)
@@ -473,9 +472,7 @@ class Fighter:
                 low = m if low is None else min(low, m)
         bottom = by - self.box_h + self.cut + 1
         self.foot_y = bottom
-        drop = getattr(self, 'foot_drop', 0)
-        self.adj_y -= drop - self.prev_drop
-        self.prev_drop = drop
+        drop = getattr(self, 'foot_drop', 0)   # visual only: the hitbox does not move, so fall speed is unaffected
         if low is not None:
             d = bottom - drop - low
             if d and abs(d) <= 6:
