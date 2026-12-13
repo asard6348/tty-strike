@@ -637,6 +637,12 @@ class Game:
         self.ui.sync()
 
     # ------------------------------------------------------------ PICKUPS
+    def take_item(self, it):
+        if getattr(it, 'transform', None) is not None:
+            x, y = it.transform.center()
+            self.fx.item_burst(it.ik, x, y, self.world.item_color(it))
+        self.world.remove_item(it)
+
     def pickups(self, pl):
         cx, cy = pl.center()
         self.msg_hint = ''
@@ -650,22 +656,22 @@ class Game:
                 pl.hp = min(pl.hp_max, pl.hp + 45)
                 pl.blood = 100
                 pl.bleed = 0
-                self.world.remove_item(it)
+                self.take_item(it)
                 self.sfx.play('medkit', 0.8)
                 self.log('Medkit applied', (255, 130, 160), 2)
         elif k == 'armor':
             pl.armor = min(100, pl.armor + 50)
-            self.world.remove_item(it)
+            self.take_item(it)
             self.sfx.play('armor', 0.7)
             self.log('Armor +50', (140, 210, 255), 2)
         elif k == 'ammo':
             pl.add_ammo()
-            self.world.remove_item(it)
+            self.take_item(it)
             self.sfx.play('pickup', 0.7)
             self.log('Ammo restocked', (255, 230, 120), 2)
         elif k == 'grenade':
             pl.pick_weapon('grenade', silent=True)
-            self.world.remove_item(it)
+            self.take_item(it)
             self.sfx.play('pickup', 0.7)
             self.log('Grenade', (170, 255, 140), 2)
         elif k == 'weapon':
@@ -685,7 +691,7 @@ class Game:
                         dropped = self.world.add_item('weapon', cx + pl.face * 3, cy + 2, wid=old['id'], ammo=old['ammo'], reserve=old.get('reserve'), vx=pl.face * 0.2, vy=0.25)
                         dropped.until = self.tick + CLK.sec(1.5)
                 self.msg_hint = ''
-                self.world.remove_item(it)
+                self.take_item(it)
                 self.sfx.play('pickup_weapon', 0.8)
                 self.log('Took %s' % w['name'], (255, 240, 160), 2)
 

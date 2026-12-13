@@ -37,6 +37,22 @@ PROPS = {
 }
 
 
+ITEM_ART = {
+    'medkit': (((255, 250, 250), (255, 80, 105)), ((255, 80, 105), (255, 250, 250))),
+    'ammo': (((255, 150, 70), (255, 210, 90)), ((205, 150, 50), (255, 225, 110))),
+    'armor': (((190, 235, 255), (130, 205, 255)), ((70, 140, 225), (95, 170, 240))),
+    'grenade': (((175, 180, 195), (170, 255, 130)), ((80, 175, 75), (105, 205, 95))),
+}
+ITEM_COLORS = {'medkit': (255, 90, 120), 'ammo': (255, 225, 90), 'armor': (140, 210, 255), 'grenade': (160, 255, 120)}
+
+
+def item_sprite(kind):
+    rows = []
+    for row in ITEM_ART[kind]:
+        rows.append(''.join(ansi_fg(c) + '\u2588' for c in row) + RESET)
+    return px('\n'.join(rows))
+
+
 def scaled(text):
     out = []
     for row in text.split('\n'):
@@ -383,9 +399,9 @@ class World:
             col = WEAPONS[wid].get('color', (255, 240, 160)) if wid in WEAPONS else col
             text = text.replace('\n', '')
         else:
-            text, col = {'medkit': (px('█'), (255, 80, 100)), 'ammo': (px('█'), (255, 220, 80)), 'armor': (px('█'), (120, 200, 255)),
-                         'grenade': (px('█'), (160, 255, 120))}[kind]
-        o = self.scene.obj().create(text, x, y, dynamic=True, fg=col, z=8, friction=0.3, bounciness=0.35)
+            text, col = item_sprite(kind), ITEM_COLORS[kind]
+        kw = dict(fg=col) if kind == 'weapon' else {}
+        o = self.scene.obj().create(text, x, y, dynamic=True, z=8, friction=0.3, bounciness=0.35, **kw)
         o.tk, o.ik, o.wid, o.ammo, o.reserve = 'item', kind, wid, ammo, reserve
         o.physics.xvel, o.physics.yvel = vx * o.physics.mass, vy * o.physics.mass
         self.items.append(o)
@@ -408,6 +424,22 @@ class World:
             if d < reach and d < bd:
                 best, bd = o, d
         return best
+
+    def item_color(self, o):
+        if o.ik == 'weapon':
+            return WEAPONS[o.wid].get('color', (255, 240, 160)) if o.wid in WEAPONS else (255, 240, 160)
+        return ITEM_COLORS.get(o.ik, (255, 255, 255))
+
+    def item_fx(self):
+        cx = self.game.camera_center()[0]
+        reach = self.scene.dimx * 0.7
+        fx = self.game.fx
+        for o in self.items:
+            t = getattr(o, 'transform', None)
+            if t is None or abs(t.x - cx) > reach or random.random() > 0.4:
+                continue
+            x, y = t.center()
+            fx.item_glow(o.ik, x, y + 1, self.item_color(o))
 
     def remove_item(self, o):
         if o in self.items:
@@ -862,22 +894,29 @@ class World:
             if o.physics.dynamic is False and mat != 'bed':
                 self.awake[o] = 0
 
+    def pop_prop(self, o):
+        t = o.transform
+        cx, cy = t.center()
+        col = t.fg or (200, 200, 200)
+        if o in self.props:
+            self.props.remove(o)
+        self.awake.pop(o, None)
+        o.discard()
+        self.game.stats_destroyed()
+        return cx, cy, col
+
+    def blast_of(self, o):
+        rad, dmg = PROPS[o.pk]['explode']
+        return rad * LIGHT, dmg
+
     def destroy_prop(self, o, silent=False):
         if getattr(o, 'transform', None) is None:
             return
         spec = PROPS[o.pk]
-        t = o.transform
-        cx, cy = t.center()
         game = self.game
-        if o in self.props:
-            self.props.remove(o)
-        self.awake.pop(o, None)
-        col = o.transform.fg or (200, 200, 200)
-        o.discard()
-        game.stats_destroyed()
+        rad, dmg = self.blast_of(o) if spec.get('explode') else (0, 0)
+        cx, cy, col = self.pop_prop(o)
         if spec.get('explode'):
-            rad, dmg = spec['explode']
-            rad *= LIGHT
             game.combat.explode(cx, cy, rad, dmg, 3.0, 1.0, None)
             return
         if spec['mat'] == 'wood':
@@ -939,6 +978,8 @@ class World:
             self.terrain = [o for o in self.terrain if getattr(o, 'transform', None) is not None]
         if self.tick % 2 == 0:
             self.debris_damage()
+        if self.tick % 5 == 0:
+            self.item_fx()
 
     def debris_damage(self):
         parts = self.game.part_map

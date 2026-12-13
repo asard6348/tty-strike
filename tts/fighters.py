@@ -397,7 +397,12 @@ class Fighter:
                 p.physics.yvel += dvy * p.physics.mass
 
     def body_t(self):
-        return self.box.transform if self.box_on else self.root.transform
+        if self.box_on:
+            return self.box.transform
+        if getattr(self.root, 'transform', None) is not None:
+            return self.root.transform
+        q = next((q for q in self.fig.parts.values() if getattr(q, 'transform', None) is not None), None) if self.fig is not None else None
+        return q.transform if q is not None else self.root.transform
 
     def enter_ragdoll(self):
         if not self.box_on:
@@ -528,8 +533,16 @@ class Fighter:
         return self.severed
 
     def center(self):
-        t = self.fig.parts['torso'].transform if 'torso' in self.fig.parts else self.root.transform
-        return t.center()
+        parts = self.fig.parts if self.fig is not None else {}
+        o = parts.get('torso')
+        if getattr(o, 'transform', None) is None:
+            o = self.root if getattr(self.root, 'transform', None) is not None else None
+        if o is None:
+            o = next((q for q in parts.values() if getattr(q, 'transform', None) is not None), None)
+        if o is None:
+            return getattr(self, 'last_center', (0.0, 0.0))
+        self.last_center = o.transform.center()
+        return self.last_center
 
     def group_of(self, name):
         return GROUPS.get(name, 'torso')
@@ -1986,7 +1999,8 @@ class Fighter:
         if self.box_on:
             cx, cy = self.box.transform.x, self.box.transform.y - self.head_h
         else:
-            cx, cy = self.root.transform.x, self.root.transform.y
+            t = self.body_t()
+            cx, cy = t.x, t.y
         return dict(kind=self.kind, x=cx, y=cy, team=self.team, mode=self.mode, zone=self.zone, name=self.name,
                     hp=self.hp, armor=self.armor, blood=self.blood, bleed=self.bleed,
                     inv=self.inv, cur=self.cur, severed=sorted(self.severed))

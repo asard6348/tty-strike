@@ -239,6 +239,7 @@ class Combat:
                 if tk == 'prop':
                     p.hit.add(o)
                     if proj in ('rocket', 'grenade', 'plasma') and o.pk != 'exit':
+                        world.damage_prop(o, p.dmg, p.x, p.y)
                         self.end(p, True)
                         stop = True
                         break
@@ -374,22 +375,19 @@ class Combat:
         world.cut(x, y, radius * cutp, 1.0)
         for o in world.objs_in(x - reach, x + reach, y - radius * 1.2, y + radius * 1.2):
             tk = getattr(o, 'tk', None)
-            if tk == 'prop':
-                t = o.transform
-                d = math.hypot(t.x - x, (t.y - y) * 2) / radius
+            if tk == 'prop' and getattr(o, 'transform', None) is not None and o.pk != 'exit':
+                ex, ey, hw, hh = o.transform.extent()
+                d = math.hypot(max(0.0, abs(ex - x) - hw), max(0.0, abs(ey - y) - hh) * 2) / radius
                 if d < 1.2:
+                    hit = dmg * (1.3 - d) * 1.6
                     if o.pk in ('barrel', 'barrel_fuel', 'mine'):
-                        o.hp -= dmg * (1.3 - d)
-                        if o.hp <= 0 and len(self.pending) < 12:
-                            tt = o.transform
-                            cx, cy = tt.center()
-                            spec_r = {'barrel': (6.5, 85), 'barrel_fuel': (9.0, 120), 'mine': (5.0, 85)}[o.pk]
-                            if o in world.props:
-                                world.props.remove(o)
-                            o.discard()
-                            self.pending.append((cx, cy, spec_r[0], spec_r[1], 3.0, 1.0, owner))
+                        o.hp -= hit
+                        if o.hp <= 0 and len(self.pending) < 40:
+                            brad, bdmg = world.blast_of(o)
+                            cx, cy, col = world.pop_prop(o)
+                            self.pending.append((cx, cy, brad, bdmg, 3.0, 1.0, owner))
                     else:
-                        world.damage_prop(o, dmg * (1.3 - d) * 0.8)
+                        world.damage_prop(o, hit, ex, ey)
         world.wake_area(x, y, radius * 2.2)
         for o in list(world.items):
             if getattr(o, 'transform', None) is None:
