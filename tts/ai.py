@@ -115,6 +115,8 @@ class Brain:
             kind = 'ally'
         if f.mode == 'follow' and f.team == 0:
             kind = 'ally'
+        if f.armless and kind == 'sniper':
+            kind = 'soldier'
         getattr(self, 'do_' + kind, self.do_soldier)(f)
 
     # ------------------------------------------------------------ MOVEMENT HELPERS
@@ -217,7 +219,7 @@ class Brain:
             self.choose_weapon(f, d)
             lo, hi = RANGES.get(f.wid, (6, 14))
             face = 1 if tx > cx else -1
-            if f.w['kind'] == 'melee' or f.wid == 'fists':
+            if f.w['kind'] == 'melee' or f.wid == 'fists' or f.armless:
                 lo, hi = 0, 2.5
             if d > hi:
                 it['mv'] = face
@@ -230,7 +232,9 @@ class Brain:
                     self.strafe_t = CLK.sec(rnd(0.8, 2.2))
                 it['mv'] = self.strafe
             self.hop(f)
-            if d < 3.2 and (f.w['kind'] != 'gun' or random.random() < 0.02):
+            if f.armless:
+                it['kick'] = d < 4 and random.random() < 0.15
+            elif d < 3.2 and (f.w['kind'] != 'gun' or random.random() < 0.02):
                 if f.w['kind'] == 'melee' or f.wid == 'fists':
                     it['atk'] = True
                     it['atk_edge'] = True
@@ -405,7 +409,7 @@ class Brain:
         else:
             px, py, gap = cx, cy, 0
         tgt = self.target
-        if tgt is not None and not tgt.dead and f.w['kind'] in ('gun', 'melee') and gap < 60 and abs(py - cy) < 20:
+        if tgt is not None and not tgt.dead and (f.w['kind'] in ('gun', 'melee') or f.armless) and gap < 60 and abs(py - cy) < 20:
             self.do_soldier(f)
             return
         slot = f.inv.get(f.cur)

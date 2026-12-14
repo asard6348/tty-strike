@@ -79,6 +79,7 @@ class Game:
         scene.gravity = (0, -CLK.grav(0.06))
         scene.framerate = CLK.fps
         scene.camx = scene.camy = 0
+        self.app.world.pausephysics = False
         self.world = World(self)
         self.fx = Fx(self)
         self.combat = Combat(self)
@@ -669,12 +670,12 @@ class Game:
             self.take_item(it)
             self.sfx.play('pickup', 0.7)
             self.log('Ammo restocked', (255, 230, 120), 2)
-        elif k == 'grenade':
+        elif k == 'grenade' and not pl.armless:
             pl.pick_weapon('grenade', silent=True)
             self.take_item(it)
             self.sfx.play('pickup', 0.7)
             self.log('Grenade', (170, 255, 140), 2)
-        elif k == 'weapon':
+        elif k == 'weapon' and not pl.armless:
             w = WEAPONS[it.wid]
             self.msg_hint = '[%s] take %s' % (cfg['controls']['use'][0].upper(), w['name'])
             if pl.intent['use']:
@@ -783,6 +784,7 @@ class Game:
     def begin_over(self, cause):
         self.over = cause
         self.over_t = 0
+        self.sync_physics()
         self.sfx.play('game_over', 0.9)
         self.music.play('gameover', 0.5)
         cfg.stat('deaths')
@@ -797,12 +799,6 @@ class Game:
 
     def update_over(self):
         self.over_t += 1
-        self.tick += 1
-        for f in list(self.fighters):
-            f.update()
-        self.combat.update()
-        self.fx.update()
-        self.world.update()
         if self.over_t == CLK.sec(2.2):
             self.open_over_menu()
 
@@ -825,6 +821,7 @@ class Game:
     def do_respawn(self):
         pl = self.player
         self.over = None
+        self.sync_physics()
         self.part_map = {}
         if self.editor is not None:
             self.editor.grabbed = None
@@ -844,6 +841,7 @@ class Game:
     def do_restart(self):
         """throw the dead run away and start sector 1 again with the same options"""
         self.over = None
+        self.sync_physics()
         self.player_snap = None
         self.score = 0
         self.run = dict(kills=0, shots=0, hits=0, limbs=0, time=0.0, parries=0, rescued=0)
@@ -861,6 +859,14 @@ class Game:
         self.menu_kind = kind
         self.menu_opened = time.time()
         self.paused = True
+        self.sync_physics()
+
+    def sync_physics(self):
+        paused = self.mp is None and self.menu is not None
+        frozen = paused or self.over is not None
+        self.app.world.pausephysics = frozen
+        if frozen:
+            self.fx.shake_amt = 0.0
 
     def on_resize(self):
         self.cam_c = None
@@ -877,6 +883,7 @@ class Game:
         self.menu = None
         self.menu_kind = None
         self.paused = False
+        self.sync_physics()
         self.arm_input()
 
     def open_pause(self):
@@ -1070,6 +1077,8 @@ class Game:
         th = pl.inv.get('throw')
         if th:
             ammo += '   G x%d' % th['ammo']
+        if pl.armless:
+            ammo = 'NO ARMS - KICK ONLY'
         ui.text(h['wp'], ammo)
         if minimal:
             ui.text(h['info'], '')
@@ -1158,6 +1167,7 @@ class Game:
     # ------------------------------------------------------------ CLEANUP
     def shutdown(self):
         self.closed = True
+        self.app.world.pausephysics = False
         if self.mp is not None:
             self.mp.close()
             self.mp = None

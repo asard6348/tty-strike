@@ -29,6 +29,15 @@ KICK_DOWN = [
     (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
 ]
 
+KICK_MID = [
+    (0.00, dict(lean=0, head=0, kth=4, ksh=6, pth=-4, psh=6, af=25, ab=25)),
+    (0.30, dict(lean=2, head=0, kth=72, ksh=122, pth=-2, psh=14, af=50, ab=20)),
+    (0.42, dict(lean=-4, head=1, kth=96, ksh=132, pth=-4, psh=16, af=62, ab=8)),
+    (0.58, dict(lean=-18, head=6, kth=70, ksh=8, pth=-8, psh=20, af=72, ab=-40)),
+    (0.76, dict(lean=-14, head=5, kth=68, ksh=12, pth=-8, psh=20, af=66, ab=-34)),
+    (1.00, dict(lean=0, head=0, kth=6, ksh=8, pth=-4, psh=8, af=28, ab=26)),
+]
+
 GETUP = [
     (0.00, dict(lean=48, head=26, lth=96, lsh=118, rth=54, rsh=96, la=-34, ra=-74)),
     (0.35, dict(lean=40, head=20, lth=100, lsh=112, rth=72, rsh=88, la=24, ra=-20)),
@@ -151,7 +160,7 @@ def attack_pose(f, F, P, t, planted):
     P['follow'] = 0.85
     P['limb_w'] = 1.0
     if kind == 'kick':
-        k = keyframes(KICK_UP if f.kick_up else KICK_DOWN, t)
+        k = keyframes({1: KICK_UP, 0: KICK_MID, -1: KICK_DOWN}[f.kick_dir], t)
         P['lthigh'], P['lshin'] = -F * k['kth'], F * k['ksh']
         P['rthigh'], P['rshin'] = -F * k['pth'], F * k['psh']
         arms_fwd(P, F, k['af'], k['ab'])

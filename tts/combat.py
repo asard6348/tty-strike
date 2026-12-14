@@ -38,6 +38,8 @@ class Combat:
             return True
         if f is owner:
             return False
+        if f.dead:
+            return True
         if f.team == owner.team and f.team != 2:
             return owner.team == 0 and cfg['gameplay']['friendly_fire']
         return True

@@ -184,7 +184,7 @@ class Fighter:
         self.punch_side = 0
         self.swing_ang = 0.0
         self.atk_aim = 90.0
-        self.kick_up = True
+        self.kick_dir = 0
         self.atk_shift = 0
         self.prev_seg = None
         self.last_pos = None
@@ -278,6 +278,8 @@ class Fighter:
         self.snap_limbs()
 
     def ghost(self, partner):
+        if getattr(partner, 'tk', None) in ('gib', 'item'):
+            return not self.dead
         info = self.game.part_map.get(partner)
         if info is None:
             o = self.game.box_map.get(partner)
@@ -285,7 +287,9 @@ class Fighter:
                 return False
         else:
             o = info[0]
-        return not o.dead and (o.team == self.team or o.team == 2 or self.team == 2)
+        if o.dead:
+            return not self.dead
+        return not self.dead and (o.team == self.team or o.team == 2 or self.team == 2)
 
     # ------------------------------------------------------------ HITBOX
     def make_box(self, x, y):
@@ -571,7 +575,7 @@ class Fighter:
             self.gun_o = None
         w = self.w
         sprite = w.get('sprite', '')
-        if not sprite or self.dead or self.arm_gone('l') and self.arm_gone('r'):
+        if not sprite or self.dead or self.armless:
             return
         self.gun_sprite = sprite
         self.gun_o = self.game.scene.obj().create(sprite, 0, 0, fg=w.get('color', (240, 240, 240)), z=12)
@@ -1123,6 +1127,10 @@ class Fighter:
     def arm_gone(self, side):
         return any(n in self.severed for n in ARM_PARTS[side])
 
+    @property
+    def armless(self):
+        return self.arm_gone('l') and self.arm_gone('r')
+
     def forearm_bend(self, arm, F, aiming):
         if aiming:
             return 6.0
@@ -1201,7 +1209,8 @@ class Fighter:
         side = 'r' if face > 0 else 'l'
         if self.arm_gone(side):
             side = 'l' if side == 'r' else 'r'
-        part = self.fig.parts.get(ARM_PARTS[side][1]) or self.fig.parts.get(ARM_PARTS[side][0])
+        names = [n for n in ARM_PARTS[side] if n not in self.severed and n in self.fig.parts]
+        part = self.fig.parts[names[-1]] if names else None
         if part is None:
             return
         ang = (arm_r + fore_r) if side == 'r' else (arm_l + fore_l)
@@ -1226,7 +1235,7 @@ class Fighter:
             if not it['parry'] or self.parry_t > CLK.sec(1.6):
                 self.parry_t = 0
                 self.parry_cd = CLK.sec(0.35)
-        elif it['parry'] and self.parry_cd == 0 and self.stun_t == 0 and self.atk_t == 0:
+        elif it['parry'] and self.parry_cd == 0 and self.stun_t == 0 and self.atk_t == 0 and not self.armless:
             self.parry_t = 1
             game.sfx.play('whoosh', 0.3, at=self.center())
         if self.atk_t > 0:
@@ -1242,6 +1251,11 @@ class Fighter:
             return
         if self.stun_t > 0 or self.parry_t > 0 or self.slide_t > 0:
             return
+        downed = self.fig.ragdolled
+        if self.armless:
+            if it['kick'] and self.cool == 0 and not downed:
+                self.begin_melee('kick', 'kick', 1.15, 0.62)
+            return
         if it['swap'] is not None:
             self.swap(it['swap'])
         if it['drop']:
@@ -1250,7 +1264,7 @@ class Fighter:
             self.start_reload()
         if it['grenade']:
             self.throw_nade(phi)
-        if it['kick'] and self.cool == 0:
+        if it['kick'] and self.cool == 0 and not downed:
             self.begin_melee('kick', 'kick', 1.15, 0.62)
             return
         w = self.w
@@ -1277,7 +1291,8 @@ class Fighter:
         self.cool = CLK.sec(rate)
         self.atk_hit = set()
         self.atk_aim = anim.aim_arm(self.aim_phi)
-        self.kick_up = math.sin(self.aim_phi) > -0.2
+        rise = math.sin(self.aim_phi)
+        self.kick_dir = 1 if rise > 0.35 else -1 if rise < -0.2 else 0
         if style != 'kick':
             self.punch_side ^= 1   # alternates jab / cross and the katana's two cuts
         self.prev_seg = None
@@ -1289,7 +1304,7 @@ class Fighter:
         cx -= self.atk_shift   # leaning in must not add reach
         if self.atk_kind == 'kick':
             ox, oy = cx + face * 0.5, cy - 1.0
-            mid, half, rin, rout = math.atan2(1 if self.kick_up else -1, face), 0.62, 2.0, 18.0
+            mid, half, rin, rout = math.atan2(self.kick_dir, face), 0.62, 2.0, 18.0
         elif self.atk_kind == 'swing':
             ox, oy = cx, cy + 1.2
             mid, half, rin, rout = self.aim_phi, 1.45, 1.0, 10.0 + self.w.get('reach', 3) * 2.4
@@ -1666,9 +1681,12 @@ class Fighter:
                 self.die('decapitated', self.last_attacker, headshot=True)
             return
         self.bleed += 3.0
-        if name in ('larm', 'rarm', 'lforearm', 'rforearm'):
-            if self.w['kind'] in ('gun', 'melee') and self.arm_gone('l') and self.arm_gone('r'):
-                self.drop_weapon()
+        if self.armless:
+            self.reload_t = 0
+            self.parry_t = 0
+            if self.atk_kind != 'kick':
+                self.atk_t = 0
+                self.atk_kind = None
         self.refresh_gun()
 
     def free_part(self, p):
@@ -1680,6 +1698,7 @@ class Fighter:
         ph.phantom = False
         ph.gravity = None
         ph.dynamic = True
+        ph.unghost(self.ghost_cb)
 
     def go_ragdoll(self, sec):
         if self.dead:
@@ -1832,13 +1851,11 @@ class Fighter:
         self.rag_t -= 1
         self.rag_wait += 1
         self.aim_phi = math.atan2(2.0 * (self.intent['aim'][1] - self.center()[1]), self.intent['aim'][0] - self.center()[0])
-        cx, cy = self.center()
-        side = 'r' if math.cos(self.aim_phi) >= 0 else 'l'
-        arm = self.fig.parts.get(ARM_PARTS[side][1]) or self.fig.parts.get(ARM_PARTS[side][0]) or self.fig.parts.get('larm')
-        if arm is not None:
-            ax, ay = arm.transform.center()
-            self.hand = (ax, ay - 1)
-        self.update_gun()
+        if self.game.is_human(self):
+            self.downed_combat()
+        else:
+            self.ragdoll_hands()
+            self.update_gun()
         if self.rag_t <= 0:
             p = self.root.physics
             sp = (abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass)
@@ -1848,6 +1865,46 @@ class Fighter:
                     self.rag_t = 1
                     return
                 self.stand_up()
+
+    def ragdoll_hands(self):
+        rot = {n: self.fig.parts[n].transform.rotation for n in ARM_PARTS['l'] + ARM_PARTS['r'] if n in self.fig.parts and n not in self.severed}
+        self.update_hands(rot.get('lforearm', rot.get('larm', 0.0)), rot.get('rforearm', rot.get('rarm', 0.0)))
+
+    def downed_combat(self):
+        self.blocked = False
+        self.atk_shift = 0
+        self.walk_v = 0.0
+        self.grounded = self.fig.grounded
+        self.recoil *= 0.8
+        self.face = 1 if math.cos(self.aim_phi) >= 0 else -1
+        self.ragdoll_hands()
+        self.combat_tick(self.aim_phi)
+        self.drive_arms()
+        self.ragdoll_hands()
+        self.update_gun()
+        self.swing_trail()
+
+    def drive_arms(self):
+        if self.armless or self.stun_t > 0:
+            return
+        if self.atk_t > 0 and self.atk_kind in ('punch', 'swing'):
+            P = anim.blank()
+            anim.attack_pose(self, self.face, P, 1.0 - self.atk_t / float(self.atk_total), False)
+            goals = {}
+            for s in ('l', 'r'):
+                goals[s + 'arm'] = P[s + 'arm']
+                goals[s + 'forearm'] = P[s + 'arm'] - self.face * P[s + 'bend']
+        elif self.w['kind'] in ('gun', 'thrown'):
+            a = anim.arm_angle_of(self.aim_phi)
+            goals = {n: a for n in ARM_PARTS['l'] + ARM_PARTS['r']}
+        else:
+            return
+        for n, goal in goals.items():
+            part = self.fig.parts.get(n)
+            if part is None or n in self.severed or not part.physics.dynamic:
+                continue
+            turn = (goal - part.transform.rotation + 180.0) % 360.0 - 180.0
+            part.physics.avel = turn * 0.35 * part.physics.mass
 
     def set_friction(self, f):
         for p in self.fig.parts.values():
@@ -1951,8 +2008,20 @@ class Fighter:
         if self.ai is not None:
             self.ai = None
 
+    def shed_loose(self):
+        for n in self.fig._detached - self.severed:
+            p = self.fig.parts.get(n)
+            self.severed.add(n)
+            if getattr(p, 'transform', None) is None:
+                continue
+            self.free_part(p)
+            p.tk = 'gib'
+            p.gib_t = CLK.sec(25)
+            self.game.gibs.append(p)
+
     def update_dead(self):
         self.dead_t += 1
+        self.shed_loose()
         if self.asleep_body:
             return
         self.tear()
@@ -1973,18 +2042,18 @@ class Fighter:
     can_fall = True
 
     def body_objs(self):
-        return [p for p in self.fig.parts.values() if getattr(p, 'physics', None) is not None]
+        return [p for n, p in self.fig.parts.items() if n not in self.severed and getattr(p, 'physics', None) is not None]
 
     def sleep_body(self):
         self.asleep_body = True
-        for p in self.fig.parts.values():
+        for p in self.body_objs():
             p.physics.dynamic = False
             p.physics.xvel = p.physics.yvel = p.physics.avel = 0
 
     def wake_body(self):
         self.asleep_body = False
         self.dead_t = 0
-        for p in self.fig.parts.values():
+        for p in self.body_objs():
             p.physics.dynamic = True
 
     def destroy(self):

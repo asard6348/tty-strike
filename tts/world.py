@@ -479,9 +479,19 @@ class World:
                     cells[c] = o
         self.pcells, self.pbounds = cells, bounds
 
-    def supported(self, objs):
+    def loose_pile(self, o):
+        if getattr(o, 'tk', None) == 'gib':
+            return [o]
+        info = self.game.part_map.get(o)
+        if info is not None and info[0].dead:
+            return info[0].body_objs()
+        return None
+
+    def supported(self, objs, seen=None):
         """is any of these objects (taken as one body) resting on something that is not moving itself?"""
         own = set(objs)
+        seen = set() if seen is None else seen
+        seen.update(own)
         cells = set()
         for o in own:
             cells.update(o.physics.getpixels())
@@ -490,10 +500,12 @@ class World:
                 continue
             for o in self.scene._broad.near(cx, cx, cy - 1, cy - 1):
                 ph = getattr(o, 'physics', None)
-                if o in own or ph is None or getattr(o, 'tk', None) == 'hitbox' or ph.phantom or ph.dynamic or not ph.solid:
+                if o in seen or ph is None or getattr(o, 'tk', None) == 'hitbox' or ph.phantom or ph.dynamic or not ph.solid:
                     continue
                 if (cx, cy - 1) in ph.getpixels():
-                    return True
+                    pile = self.loose_pile(o)
+                    if pile is None or self.supported(pile, seen):
+                        return True
         return False
 
     def drop_unsupported(self):

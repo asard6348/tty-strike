@@ -63,8 +63,9 @@ class Loading:
 
 # ---------------------------------------------------------------- APPLICATION
 class App:
-    def __init__(self, session, scene):
+    def __init__(self, session, scene, world):
         self.session = session
+        self.world = world
         self.scene = scene
         glass_scene(scene)
         term.apply(session)
@@ -298,8 +299,8 @@ LIVE = []
 
 
 class Handle:
-    def start(self, scene, session):
-        self.app = App(session, scene)
+    def start(self, scene, session, world):
+        self.app = App(session, scene, world)
         LIVE[:] = [self.app]
 
     def update(self, scene, session):
