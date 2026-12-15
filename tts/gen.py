@@ -57,6 +57,7 @@ class Level:
         self.ladders = []
         self.props = []
         self.signs = []
+        self.doors = []
         self.spawns = []
         self.zones = []
         self.start = (10, 40)
@@ -204,17 +205,17 @@ def build_bunker(lvl, rng, x0, ground, depth, pop):
     g.rect(x0, top + 1, x1, top + 1, 'hazard')
     for dx in (0, wd - 1):
         g.rect(x0 + dx, ground - 7, x0 + dx + 1, ground - 1, None)
-    for wx in range(x0 + 7, x1 - 6, 7):
-        g.rect(wx, top + 4, wx + 2, top + 5, 'glass')
     mid = (x0 + x1) // 2
-    g.rect(mid - 3, top + 2, mid + 3, top + 2, 'metal')
-    g.rect(mid - 2, top + 2, mid + 2, top + 2, None)
+    for wx in range(x0 + 7, x1 - 6, 7):
+        if abs(wx + 1 - mid) > 5:
+            g.rect(wx, top + 2, wx + 2, top + 3, 'glass')
     g.rect(x0 - 1, ground - 1, x0 - 1, ground - 1, 'metal')
     g.rect(mid - 2, top, mid + 2, top + 1, None)
     ladder(lvl, mid, top - 2, ground - 1)
     g.rect(x0 - 2, top - 3, x1 + 2, top - 1, None)
     for rx in range(x0 + 2, x1 - 1, 3):
-        g.set(rx, top - 1, 'metal')
+        if abs(rx - mid) > 3:
+            g.set(rx, top - 1, 'metal')
     loot_crate(lvl, rng, x0 + 5, ground, depth)
     loot_crate(lvl, rng, x1 - 7, ground, depth, 'bigcrate')
     prop(lvl, 'barrel', x0 + 9, ground)
@@ -232,22 +233,14 @@ def build_tower(lvl, rng, x0, ground, depth, pop):
     wd = 10
     ht = rng.randint(24, 34)
     top = ground - ht
-    g.rect(x0, top, x0 + wd, ground - 1, 'metal')
+    g.rect(x0, top + 2, x0 + wd, ground - 1, 'strut')
     g.rect(x0 + 2, top + 3, x0 + wd - 2, ground - 1, None)
     g.rect(x0 - 5, top, x0 + wd + 5, top + 1, 'metal')
     g.rect(x0 + 3, top, x0 + 6, top + 2, None)
     for y in range(top - 3, top):
         for x in (x0 - 5, x0 + wd + 5):
             g.set(x, y, 'metal')
-    g.rect(x0 - 5, top - 3, x0 + wd + 5, top - 3, 'metal')
-    g.rect(x0 - 5, top - 3, x0 - 5, top - 1, 'metal')
-    g.rect(x0 + wd + 5, top - 3, x0 + wd + 5, top - 1, 'metal')
     g.rect(x0 - 4, top - 2, x0 + wd + 4, top - 1, None)
-    g.rect(x0 - 5, top - 3, x0 + wd + 5, top - 3, None)
-    g.rect(x0 + wd - 1, ground - 7, x0 + wd, ground - 1, None)
-    for yy in range(top + 6, ground - 6, 7):
-        g.rect(x0 + 2, yy, x0 + wd - 2, yy, 'metal')
-        g.rect(x0 + 3, yy, x0 + 6, yy, None)
     cx = x0 + 4
     ladder(lvl, cx, top - 2, ground - 1)
     ladder(lvl, cx + 1, top - 2, ground - 1)
@@ -279,17 +272,22 @@ def build_ship(lvl, rng, x0, ground, depth, pop):
             g.rect(lx + 2, y, rx - 2, y, None)
     g.rect(x0, top + ht - 2, x1, top + ht - 1, 'hull')
     for yy in (top + ht // 3 + 1, top + 2 * ht // 3 + 1):
-        g.rect(x0 + 8, yy, x1 - 10, yy, 'metal')
-        gap = rng.randint(x0 + 14, x1 - 20)
+        g.rect(x0 + 22, yy, x1 - 24, yy, 'metal')
+        gap = rng.randint(x0 + 26, x1 - 30)
         g.rect(gap, yy, gap + 4, yy, None)
         ladder(lvl, gap + 2, yy - 6, yy + ht // 3)
     for wx in range(x0 + 20, x1 - 14, 6):
         g.rect(wx, top + 4, wx + 2, top + 5, 'glass')
-    g.rect(x1 - 3, top + 6, x1 + 4, top + ht - 5, 'hazard')
-    g.rect(x1 - 2, top + 7, x1 + 3, top + ht - 6, 'metal')
-    for hx in (x0 + 12, x0 + wd // 2, x1 - 8):
+    for hx in (x0 + wd // 2,):
         g.disc(hx + rng.randint(-3, 3), top + ht - 4 + rng.randint(-1, 1), rng.uniform(3, 5), None, only=('hull', 'metal'))
     g.rect(x0 + 14, top + ht - 2, x0 + 18, top + ht - 1, None)
+    gnd = top + ht - 4
+    dh = 7
+    g.rect(x0 - 2, gnd - dh, x0 + 12, gnd - 1, None)
+    g.rect(x0 - 2, gnd - dh - 2, x0 + 12, gnd - dh - 1, 'hull')
+    g.rect(x1 - 12, gnd - dh, x1 + 4, gnd - 1, None)
+    g.rect(x1 - 12, gnd - dh - 2, x1 + 4, gnd - dh - 1, 'hull')
+    lvl.doors.append(dict(x=x1 - 1, row=gnd - dh, w=3, h=dh, lever=[x1 + 8, gnd, x1 - 16, gnd]))
     floor_y = top + ht - 3
     for i in range(rng.randint(4, 7)):
         px = rng.randint(x0 + 14, x1 - 12)
@@ -678,6 +676,8 @@ def scale_level(lvl, S, rng):
                 break
         surf.append(top)
     lvl.surface = surf
+    lvl.doors = [dict(x=d['x'] * S, row=d['row'] * S, w=d['w'] * S, h=d['h'] * S,
+                      lever=[d['lever'][0] * S, d['lever'][1] * S, d['lever'][2] * S, d['lever'][3] * S]) for d in lvl.doors]
     lvl.ladders = [(x * S + S // 2, y0 * S, (y1 + 1) * S - 1) for x, y0, y1 in lvl.ladders]
     for p in lvl.props:
         p['x'], p['row'] = p['x'] * S, p['row'] * S

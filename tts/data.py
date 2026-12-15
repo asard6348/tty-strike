@@ -134,6 +134,7 @@ MATERIALS = {
     'wood': dict(tough=1.4, chars='█', color='wood', name='Wood'),
     'strut': dict(tough=0.5, chars='█', color='metal', name='Strut', alpha=0.6),
     'hull': dict(tough=0.5, chars='█', color='metal', name='Hull'),
+    'door': dict(tough=0.0, chars='█', color='hazard', name='Blast door'),
 }
 BRUSH_MATS = ['dirt', 'rock', 'metal', 'glass', 'wood', 'hazard', 'turf']
 

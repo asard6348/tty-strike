@@ -479,7 +479,8 @@ class Game:
                 return
             if self.menu is not None:
                 self.ui.sync()
-            if self.mp is None or self.menu is None or self.menu_kind != 'pause':
+            live = self.menu is not None and (self.menu_kind == 'over' or (self.mp is not None and self.menu_kind == 'pause'))
+            if not live:
                 self.finish_frame()
                 return
         if 'esc' in app.pressed and self.over is None and self.menu is None:
@@ -491,10 +492,9 @@ class Game:
                 return
         if self.over is not None:
             self.update_over()
-            self.finish_frame()
-            return
         self.tick += 1
-        self.run['time'] += 1.0 / CLK.fps
+        if self.over is None:
+            self.run['time'] += 1.0 / CLK.fps
         pl = self.player
         if self.mode == 'play' and self.slot is not None and pl and not pl.dead:
             self.autosave_t -= 1
@@ -647,6 +647,11 @@ class Game:
     def pickups(self, pl):
         cx, cy = pl.center()
         self.msg_hint = ''
+        if pl.ko_t > 0:
+            return
+        lv = self.world.lever_near(cx, cy)
+        if lv is not None:
+            self.msg_hint = '[%s] %s door' % (cfg['controls']['use'][0].upper(), 'close' if lv['open'] else 'open')
         healed = pl.hp >= pl.hp_max - 1 and pl.bleed <= 0 and pl.blood >= 100
         it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick)
         if it is None:
@@ -697,9 +702,13 @@ class Game:
                 self.log('Took %s' % w['name'], (255, 240, 160), 2)
 
     def interact(self, pl):
-        if not pl.intent['use']:
+        if not pl.intent['use'] or pl.ko_t > 0:
             return
         cx, cy = pl.center()
+        lv = self.world.lever_near(cx, cy)
+        if lv is not None:
+            self.world.toggle_door(lv)
+            return
         for f in self.fighters:
             if f.dead or f.team != 2 or f.rescued:
                 continue
@@ -862,8 +871,7 @@ class Game:
         self.sync_physics()
 
     def sync_physics(self):
-        paused = self.mp is None and self.menu is not None
-        frozen = paused or self.over is not None
+        frozen = self.mp is None and self.menu is not None and self.menu_kind != 'over'
         self.app.world.pausephysics = frozen
         if frozen:
             self.fx.shake_amt = 0.0

@@ -22,6 +22,16 @@ def los(game, x0, y0, x1, y1):
     return True
 
 
+def prop_between(game, x0, y0, x1, y1):
+    world = game.world
+    pts = bresenham(x0, y0, x1, y1)
+    for i in range(3, len(pts) - 2, 2):
+        o = world.cell_obj(pts[i][0], pts[i][1])
+        if o is not None and getattr(o, 'tk', None) == 'prop':
+            return True
+    return False
+
+
 def hostile(a, b):
     return a != b and a != 2 and b != 2
 
@@ -50,6 +60,8 @@ class Brain:
         self.detour = 0
         self.aim_off = (0.0, 0.0)
         self.aim_off_t = 0
+        self.drop_ok = False
+        self.flip_t = 0
 
     # ------------------------------------------------------------ TARGETING
     def scan(self, f):
@@ -105,6 +117,7 @@ class Brain:
         it['jump_held'] = False
         it['fly'] = 0
         it['boost'] = 1.0
+        self.drop_ok = False
         game = f.game
         self.scan_t -= 1
         if self.scan_t <= 0 and f.spec['ai'] != 'civilian':
@@ -129,10 +142,22 @@ class Brain:
             return False
         return True
 
+    def edge_ahead(self, f):
+        cx, cy = f.center()
+        world = f.game.world
+        x = int(round(cx + f.intent['mv'] * 5))
+        for k in range(0, 14):
+            if world.terrain_at(x, int(round(cy - 3 - k))):
+                return False
+        return True
+
     def hop(self, f):
         it = f.intent
         if f.fig is None or not it['mv']:
             return
+        if self.flip_t > 0:
+            self.flip_t -= 1
+            it['mv'] = self.dir
         parts = f.fig.parts
         side = 1 if it['mv'] > 0 else 0
         blocked = any(p.physics.sides[side] for n, p in parts.items() if n in ('torso', 'lshin', 'rshin', 'lthigh', 'rthigh') and n not in f.severed)
@@ -140,7 +165,12 @@ class Brain:
             if blocked:
                 it['jump_held'] = True
             return
-        cx = f.center()[0]
+        if not self.drop_ok and not f.climbing and self.edge_ahead(f):
+            self.dir = -it['mv']
+            it['mv'] = 0
+            self.stuck = 0
+            return
+        cx, cy = f.center()
         if self.last_x is not None and abs(cx - self.last_x) < 0.05:
             self.stuck += 1
         else:
@@ -149,9 +179,102 @@ class Brain:
         if blocked and self.stuck > 2:
             it['jump'] = True
             it['jump_held'] = True
-            if self.stuck > 40:
-                self.dir *= -1
-                self.stuck = 0
+        if blocked and self.stuck > 22:
+            self.clear_obstacle(f, it['mv'])
+        if self.stuck > 70:
+            self.dir = -it['mv']
+            self.flip_t = CLK.sec(1.2)
+            self.stuck = 0
+
+    def clear_obstacle(self, f, mv):
+        it = f.intent
+        cx, cy = f.center()
+        it['aim'] = (cx + mv * 8, cy)
+        slot = f.inv.get(f.cur)
+        if f.w['kind'] == 'gun' and slot and slot['ammo'] > 0:
+            it['atk'] = True
+            it['atk_edge'] = True
+        elif f.w['kind'] in ('melee', 'fist'):
+            it['atk'] = True
+            it['atk_edge'] = True
+            it['kick'] = random.random() < 0.3
+        else:
+            it['kick'] = True
+        if f.w['kind'] == 'gun' and (not slot or slot['ammo'] <= 0):
+            it['kick'] = True
+
+    def lead(self, f, tgt, tx, ty):
+        w = f.w
+        if w['kind'] != 'gun' or w.get('proj') in ('beam', 'rail') or tgt.fig is None:
+            return tx, ty
+        try:
+            vx, vy = tgt.get_vel()
+        except Exception:
+            return tx, ty
+        from .combat import BOOSTED, BOOSTED_K
+        cx, cy = f.center()
+        sp = CLK.v(w['speed'] * (BOOSTED_K if w.get('proj') in BOOSTED else 1.0))
+        t = min(60.0, math.hypot(tx - cx, (ty - cy) * 2) / max(sp, 0.05))
+        k = 0.45 + 0.55 * f.spec.get('aim', 0.5)
+        return tx + vx * t * k, ty + vy * t * k * 0.5
+
+    def vnav(self, f, tx, ty):
+        it = f.intent
+        cx, cy = f.center()
+        dy = ty - cy
+        face = 1 if tx > cx else -1
+        if f.climbing:
+            lad = getattr(f, 'lad', None)
+            top = lad[2] if lad else cy
+            bot = lad[1] if lad else cy
+            if dy > 3:
+                if cy >= top - 1.5 or cy >= ty - 1:
+                    it['mv'] = face
+                    it['jump'] = True
+                it['jump_held'] = True
+            elif dy < -3:
+                it['down'] = True
+                if cy <= bot + 3 or cy <= ty + 3:
+                    it['mv'] = face
+                    it['jump'] = True
+            else:
+                it['mv'] = face
+                it['jump'] = True
+                it['jump_held'] = dy >= 0
+                it['down'] = dy < 0
+            return True
+        if abs(dy) <= 7:
+            return False
+        up = dy > 0
+        best, bd = None, 1e9
+        for lx, y0, y1, _ in f.game.world.ladders:
+            if not (y0 - 3 <= cy <= y1 + 3):
+                continue
+            if up and y1 < ty - 6:
+                continue
+            if not up and y0 > ty + 6:
+                continue
+            d = abs(lx - cx) + (0 if up else 0)
+            if d < bd and d < 220:
+                best, bd = lx, d
+        if best is None:
+            self.drop_ok = not up
+            return False
+        if abs(best - cx) > 3.5:
+            it['mv'] = 1 if best > cx else -1
+            self.hop(f)
+            if not up:
+                self.drop_ok = False
+        else:
+            it['mv'] = 0
+            it['jump_held'] = up
+            it['down'] = not up
+        return True
+
+    def goto(self, f, tx, ty, stop=2.0):
+        if self.vnav(f, tx, ty):
+            return False
+        return self.walk_to(f, tx, stop)
 
     def aim_at(self, f, tx, ty, err=0.0):
         d = math.hypot(tx - f.center()[0], (ty - f.center()[1]) * 2)
@@ -200,9 +323,9 @@ class Brain:
     def choose_weapon(self, f, d):
         it = f.intent
         if 'main' in f.inv or 'side' in f.inv:
-            if d < 3.5 and f.inv['melee']['id'] != 'fists' and f.cur != 'melee':
+            if d < 7 and f.cur != 'melee' and f.wid not in ('shotgun', 'sawedoff', 'flamer'):
                 it['swap'] = 0
-            elif d >= 6 and f.cur == 'melee':
+            elif d >= 10 and f.cur == 'melee':
                 it['swap'] = 2 if 'main' in f.inv else 1
 
     # ------------------------------------------------------------ SOLDIER
@@ -211,45 +334,72 @@ class Brain:
         game = f.game
         cx, cy = f.center()
         tgt = self.target
+        if f.climbing:
+            if tgt is not None and not tgt.dead:
+                self.vnav(f, tgt.center()[0], tgt.center()[1])
+            elif self.last_seen is not None:
+                self.vnav(f, self.last_seen[0], self.last_seen[1])
+            else:
+                it['down'] = True
+            return
         if tgt is not None and not tgt.dead:
             tx, ty = tgt.center()
             d = abs(tx - cx)
             vd = math.hypot(tx - cx, (ty - cy) * 2)
-            self.aim_at(f, tx, ty + 1, (1.0 - f.spec.get('aim', 0.5)) * 2.5)
+            ax, ay = self.lead(f, tgt, tx, ty)
+            self.aim_at(f, ax, ay + 1, (1.0 - f.spec.get('aim', 0.5)) * 2.5)
             self.choose_weapon(f, d)
             lo, hi = RANGES.get(f.wid, (6, 14))
             face = 1 if tx > cx else -1
-            if f.w['kind'] == 'melee' or f.wid == 'fists' or f.armless:
-                lo, hi = 0, 2.5
-            if d > hi:
+            melee_only = f.w['kind'] in ('melee', 'fist') or f.armless
+            if melee_only:
+                lo, hi = 0, 4 + f.w.get('reach', 3)
+            seen = los(game, cx, cy, tx, ty)
+            if abs(ty - cy) > 8 and self.vnav(f, tx, ty):
+                pass
+            elif not seen and self.seen_t < game.tick - CLK.sec(0.3):
                 it['mv'] = face
+                self.hop(f)
+            elif d > hi:
+                it['mv'] = face
+                self.hop(f)
+            elif d < 7 and abs(ty - cy) < 8:
+                it['mv'] = 0
             elif d < lo:
                 it['mv'] = -face
+                self.hop(f)
             else:
                 self.strafe_t -= 1
                 if self.strafe_t <= 0:
                     self.strafe = random.choice((-1, 0, 0, 1))
                     self.strafe_t = CLK.sec(rnd(0.8, 2.2))
                 it['mv'] = self.strafe
-            self.hop(f)
+                self.hop(f)
+            close = d < 4 + (f.w.get('reach', 3) if f.w['kind'] in ('melee', 'fist') else 3) and abs(ty - cy) < 8
             if f.armless:
-                it['kick'] = d < 4 and random.random() < 0.15
-            elif d < 3.2 and (f.w['kind'] != 'gun' or random.random() < 0.02):
-                if f.w['kind'] == 'melee' or f.wid == 'fists':
-                    it['atk'] = True
-                    it['atk_edge'] = True
-                it['kick'] = d < 2.8 and random.random() < 0.15
-            elif los(game, cx, cy, tx, ty) and vd < f.spec.get('sight', 60) + 10:
-                if 3 < d < 60 and random.random() < 0.004 and 'throw' in f.inv:
+                it['kick'] = close and random.random() < 0.2
+            elif close and f.w['kind'] in ('melee', 'fist'):
+                it['atk'] = True
+                it['atk_edge'] = True
+                it['kick'] = d < 6.5 and random.random() < 0.18
+            elif close and f.w['kind'] == 'gun' and f.cur != 'melee' and f.wid in ('shotgun', 'sawedoff', 'flamer'):
+                self.fire_control(f, d, tgt)
+            elif close:
+                it['kick'] = d < 6.5 and random.random() < 0.2
+            elif seen and vd < f.spec.get('sight', 60) + 10:
+                blocked = prop_between(game, cx, cy, tx, ty)
+                if 3 < d < 60 and 'throw' in f.inv and random.random() < (0.02 if blocked else 0.004):
                     it['grenade'] = True
                 self.fire_control(f, d, tgt)
-            if abs(ty - cy) > 6 and f.grounded and random.random() < 0.01:
+            if abs(ty - cy) > 6 and f.grounded and not it['jump_held'] and random.random() < 0.01:
                 it['jump'] = True
             return
-        if self.last_seen is not None and game.tick - self.seen_t < CLK.sec(5):
-            if self.walk_to(f, self.last_seen[0], 3):
+        if self.last_seen is not None and game.tick - self.seen_t < CLK.sec(6):
+            lx, ly = self.last_seen
+            if self.goto(f, lx, ly, 3) and abs(ly - cy) <= 8:
                 self.last_seen = None
-            self.aim_at(f, self.last_seen[0] if self.last_seen else cx + f.face * 10, cy + 1)
+            if not f.climbing:
+                self.aim_at(f, lx, ly + 1)
             return
         self.idle(f)
 
@@ -419,7 +569,10 @@ class Brain:
             return self.idle(f)
         it['aim'] = (cx + f.face * 14, cy + 1)
         if f.climbing:
-            self.climb_control(f, cx, cy, px, py)
+            self.vnav(f, px, py)
+            return
+        if abs(py - cy) > 7 and self.vnav(f, px, py):
+            it['boost'] = 1.3
             return
         if self.detour > 0:
             self.detour -= 1

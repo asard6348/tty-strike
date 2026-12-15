@@ -145,6 +145,7 @@ class Fighter:
         self.burn = 0.0
         self.stun_t = 0
         self.rag_t = 0
+        self.ko_t = 0
         self.rag_wait = 0
         self.dead_t = 0
         self.invuln = 0
@@ -588,7 +589,7 @@ class Fighter:
         if o is None:
             return
         t = o.transform
-        t.show = not (self.climbing or self.ledge is not None)
+        t.show = not self.scaling
         sprite = self.gun_sprite
         phi = self.aim_phi
         face = 1 if math.cos(phi) >= 0 else -1
@@ -624,16 +625,23 @@ class Fighter:
             self.climbing = True
             self.set_gravity_scale(0.0)
             self.lad = lad
-        if self.climbing and (not lad or (want['mv'] != 0 and want['jump'])):
+        if self.climbing and (not lad or (want['mv'] != 0 and (want['jump'] or self.ai is None))):
             leap = bool(lad)
             self.climbing = False
             self.set_gravity_scale(1.0)
             self.set_vel(0, 0)
             if leap:
                 self.lad_t = CLK.sec(0.35)
-                vx = want['mv'] * WALK_SPEED * MOVE_BOOST * 0.8
+                armed = not self.armless
+                vx = want['mv'] * WALK_SPEED * MOVE_BOOST * (0.8 if armed else 0.4)
                 self.cur_vx = vx
-                self.set_vel(vx, CLK.v(0.8))
+                if want['down']:
+                    vy = -CLK.v(0.3) if armed else 0.0
+                elif want['jump_held'] or want['jump']:
+                    vy = CLK.v(0.8) if armed else CLK.v(0.5)
+                else:
+                    vy = CLK.v(0.3)
+                self.set_vel(vx, vy)
                 self.game.sfx.play('jump', 0.4, at=self.center())
 
     def stick_to_ground(self):
@@ -774,7 +782,7 @@ class Fighter:
             base *= 0.8
         base *= it.get('boost', 1.0)
         if self.severed & set(LEG_PARTS):
-            self.go_ragdoll(99)
+            self.go_ragdoll(99, False)
             return
         if self.ledge is not None:
             self.ledge_step(stunned)
@@ -1138,7 +1146,7 @@ class Fighter:
 
     @property
     def scaling(self):
-        return self.climbing or self.ledge is not None
+        return self.ledge is not None or (self.climbing and (self.intent['jump_held'] or self.intent['down']))
 
     def climb_arms(self):
         """hand over hand: the arms alternate between reaching up and pulling down while the legs step on the rungs"""
@@ -1225,6 +1233,10 @@ class Fighter:
         it = self.intent
         game = self.game
         if self.ledge is not None:
+            return
+        if self.scaling:
+            self.atk_t = 0
+            self.atk_kind = None
             return
         if self.reload_t > 0:
             self.reload_t -= 1
@@ -1700,7 +1712,7 @@ class Fighter:
         ph.dynamic = True
         ph.unghost(self.ghost_cb)
 
-    def go_ragdoll(self, sec):
+    def go_ragdoll(self, sec, knock=True):
         if self.dead:
             return
         if self.climbing:
@@ -1709,6 +1721,9 @@ class Fighter:
         self.enter_ragdoll()
         self.set_gravity_scale(1.0)
         self.rag_t = max(self.rag_t, CLK.sec(sec))
+        if knock:
+            self.ko_t = max(self.ko_t, CLK.sec(sec))
+            self.reload_t = 0
         self.rag_wait = 0
         if not self.fig.ragdolled:
             self.go_limp()
@@ -1851,7 +1866,8 @@ class Fighter:
         self.rag_t -= 1
         self.rag_wait += 1
         self.aim_phi = math.atan2(2.0 * (self.intent['aim'][1] - self.center()[1]), self.intent['aim'][0] - self.center()[0])
-        if self.game.is_human(self):
+        self.ko_t = max(0, self.ko_t - 1)
+        if self.game.is_human(self) and self.ko_t == 0 and self.severed & set(LEG_PARTS):
             self.downed_combat()
         else:
             self.ragdoll_hands()
@@ -1919,7 +1935,7 @@ class Fighter:
         self.lean = 0.0
         self.tilt = 0
         self.leave_ragdoll()
-        self.rag_t = 0
+        self.rag_t = self.ko_t = 0
         self.getup_total = max(2, CLK.sec(0.5))
         self.getup_t = self.getup_total
         self.stun(0.5)
@@ -1999,9 +2015,9 @@ class Fighter:
         else:
             game.sfx.play('death', 0.7, at=(cx, cy))
             game.fx.blood(cx, cy, 0, 0.3, 6, self.spec['blood'])
-        main = self.inv.get('main') or self.inv.get('side')
-        if main and not gibbed and random.random() < 0.8:
-            game.world.add_item('weapon', cx, cy + 4, wid=main['id'], ammo=main['ammo'], reserve=main.get('reserve'), vx=rnd(-0.2, 0.2), vy=0.3)
+        for slot in list(self.inv.values()):
+            if slot['id'] != 'fists':
+                game.world.add_item('weapon', cx + rnd(-1.5, 1.5), cy + 4, wid=slot['id'], ammo=slot['ammo'], reserve=slot.get('reserve'), vx=rnd(-0.3, 0.3), vy=rnd(0.2, 0.4))
         if self.kind not in ('player',) and random.random() < 0.25:
             game.world.spawn_loot(random.choice(('medkit', 'ammo', 'ammo')), cx, cy + 2)
         game.on_death(self, attacker, cause, headshot)
@@ -2111,7 +2127,7 @@ class Machine(Fighter):
         self.armor = self.blood = 0
         self.blood = 100
         self.bleed = self.burn = 0
-        self.stun_t = self.rag_t = self.rag_wait = self.dead_t = self.invuln = 0
+        self.stun_t = self.rag_t = self.ko_t = self.rag_wait = self.dead_t = self.invuln = 0
         self.god = False
         self.face = 1
         self.grounded = True

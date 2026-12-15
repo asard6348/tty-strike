@@ -231,7 +231,7 @@ class Combat:
                     stop = True
                     break
                 tk = getattr(o, 'tk', None)
-                if tk in ('item', 'nade', None):
+                if tk in ('item', 'nade', 'lever', None):
                     continue
                 if tk == 'gib':
                     p.hit.add(o)

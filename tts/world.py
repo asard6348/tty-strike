@@ -99,6 +99,7 @@ class World:
         for o in list(self.scene.objs):
             o.discard()
         self.terrain, self.props, self.items, self.debris = [], [], [], []
+        self.doors = []
         self.awake, self.ladders, self.cutq, self.dirty, self.support_q, self.back = {}, [], {}, {}, [], []
         self.ghost_end = {}
         self.ladder_chk, self.ladder_zone = 0, None
@@ -239,6 +240,8 @@ class World:
             self.add_prop_row(p['kind'], p['x'], p['row'], loot=p.get('loot'))
         for sg in getattr(lvl, 'signs', []):
             self.add_sign(sg['x'], sg['row'], sg['title'], sg['lines'])
+        for d in getattr(lvl, 'doors', []):
+            self.add_door(d['x'], -d['row'], d['w'], d['h'], d['lever'])
         self.exit_x, self.exit_y = lvl.exit[0], -lvl.exit[1]
         self.build_backdrop()
         self.apply_lighting()
@@ -307,6 +310,65 @@ class World:
                 t.y = sc.iround(max(camy - sc.dimy * 0.55 - 6, -(H - 8)))
             else:
                 t.y = camy
+
+    def add_door(self, x, y, w, h, lever, opened=False):
+        d = dict(x=even(x), y=y, w=w, h=h, lever=list(lever), open=opened, cur=0 if opened else h, obj=None, lv=[], tick=0)
+        self.doors.append(d)
+        self.draw_door(d)
+        for i in (0, 2):
+            d['lv'].append(None)
+        self.draw_levers(d)
+        return d
+
+    def draw_door(self, d):
+        if d['obj'] is not None:
+            if d['obj'] in self.terrain:
+                self.terrain.remove(d['obj'])
+            if getattr(d['obj'], 'transform', None) is not None:
+                d['obj'].discard()
+            d['obj'] = None
+        if d['cur'] > 0:
+            text = '\n'.join(['█' * d['w']] * d['cur'])
+            d['obj'] = self.add_solid('door', d['x'], d['y'], text, True)
+
+    def draw_levers(self, d):
+        for i in (0, 2):
+            old = d['lv'][i // 2]
+            if old is not None and getattr(old, 'transform', None) is not None:
+                old.discard()
+            lx, ly = d['lever'][i], d['lever'][i + 1]
+            col = (90, 255, 130) if d['open'] else (255, 90, 80)
+            o = self.scene.obj().create(px(scaled('╱\n█' if d['open'] else '╲\n█')), even(lx), -ly + 4, fg=col, z=4)
+            o.tk = 'lever'
+            d['lv'][i // 2] = o
+
+    def lever_near(self, cx, cy):
+        for d in self.doors:
+            for i in (0, 2):
+                if abs(d['lever'][i] - cx) < 8 and abs(2 - d['lever'][i + 1] - cy) < 8:
+                    return d
+        return None
+
+    def toggle_door(self, d):
+        d['open'] = not d['open']
+        self.draw_levers(d)
+        self.game.sfx.play('door', 0.8, at=(d['x'], d['y']))
+
+    def update_doors(self):
+        for d in self.doors:
+            goal = 0 if d['open'] else d['h']
+            if d['cur'] == goal:
+                continue
+            d['tick'] += 1
+            if d['tick'] % 2:
+                continue
+            if goal > d['cur']:
+                top, bot = d['x'] - 2, d['x'] + d['w'] + 2
+                low, high = d['y'] - d['h'] - 1, d['y'] + 1
+                if any(not f.dead and top <= f.center()[0] <= bot and low <= f.center()[1] <= high for f in self.game.fighters):
+                    continue
+            d['cur'] += 1 if goal > d['cur'] else -1
+            self.draw_door(d)
 
     def add_ladder(self, x, y0, y1):
         ht = y1 - y0 + 1
@@ -718,7 +780,7 @@ class World:
         R = (x0 - 12, x1 + 12, y0 - 12, y1 + 12)
         objs = []
         for _ in range(3):
-            objs = [o for o in self.objs_in(*R) if getattr(o, 'tk', None) == 'solid' and not o.physics.dynamic]
+            objs = [o for o in self.objs_in(*R) if getattr(o, 'tk', None) == 'solid' and not o.physics.dynamic and o.mat != 'door']
             nr = list(R)
             for o in objs:
                 b = o.physics.bounds()
@@ -949,6 +1011,7 @@ class World:
     def update(self):
         self.tick += 1
         self.flush_cuts()
+        self.update_doors()
         if self.ghost_end and self.tick % 6 == 0:
             self.release_ghosts()
         if self.dirty or self.support_q:
@@ -1022,7 +1085,7 @@ class World:
     def snapshot(self):
         terr = []
         for o in self.terrain + self.debris:
-            if getattr(o, 'transform', None) is None:
+            if getattr(o, 'transform', None) is None or o.mat == 'door':
                 continue
             t = o.transform
             terr.append([o.mat, int(round(t.x)), int(round(t.y)), t._text if False else t.vtext, 1 if getattr(o, 'anchored', True) else 0])
@@ -1031,7 +1094,8 @@ class World:
         return dict(w=self.w, theme=self.theme_name, terrain=terr, props=props, items=items,
                     ladders=[[l[0], l[1], l[2]] for l in self.ladders], exit=[self.exit_x, self.exit_y],
                     seed=self.level.seed if self.level else 0, scale=SCALE,
-                    start=list(self.level.start) if self.level else None)
+                    start=list(self.level.start) if self.level else None,
+                    doors=[[d['x'], d['y'], d['w'], d['h'], d['lever'], d['open']] for d in self.doors])
 
     def restore(self, d):
         self.w = d['w']
@@ -1048,6 +1112,8 @@ class World:
             self.add_prop(pk, x, y, hp=hp, loot=loot)
         for ik, x, y, wid, ammo, *rest in d['items']:
             self.add_item(ik, x, y, wid, ammo, reserve=rest[0] if rest else None)
+        for dx, dy, dw, dh, dl, dopen in d.get('doors', []):
+            self.add_door(dx, dy, dw, dh, dl, dopen)
         self.exit_x, self.exit_y = d['exit']
         self.build_backdrop()
         self.apply_lighting()
