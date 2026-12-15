@@ -277,7 +277,7 @@ def build_ship(lvl, rng, x0, ground, depth, pop):
         g.rect(gap, yy, gap + 4, yy, None)
         ladder(lvl, gap + 2, yy - 6, yy + ht // 3)
     for wx in range(x0 + 20, x1 - 14, 6):
-        g.rect(wx, top + 4, wx + 2, top + 5, 'glass')
+        g.rect(wx, top + 2, wx + 2, top + 3, 'glass')
     for hx in (x0 + wd // 2,):
         g.disc(hx + rng.randint(-3, 3), top + ht - 4 + rng.randint(-1, 1), rng.uniform(3, 5), None, only=('hull', 'metal'))
     g.rect(x0 + 14, top + ht - 2, x0 + 18, top + ht - 1, None)
@@ -289,10 +289,11 @@ def build_ship(lvl, rng, x0, ground, depth, pop):
     g.rect(x1 - 12, gnd - dh - 2, x1 + 4, gnd - dh - 1, 'hull')
     lvl.doors.append(dict(x=x1 - 1, row=gnd - dh, w=3, h=dh, lever=[x1 + 8, gnd, x1 - 16, gnd]))
     floor_y = top + ht - 3
-    for i in range(rng.randint(4, 7)):
-        px = rng.randint(x0 + 14, x1 - 12)
+    slots = list(range(x0 + 26, x1 - 28, 8))
+    rng.shuffle(slots)
+    for px in slots[:rng.randint(3, 5)]:
         prop(lvl, rng.choice(('crate', 'bigcrate', 'barrel', 'barrel_fuel')), px, floor_y + 1)
-    prop(lvl, 'terminal', x0 + 30, floor_y + 1)
+    prop(lvl, 'terminal', x0 + 20, floor_y + 1)
     prop(lvl, 'lamp', x0 + 24, top + 4)
     prop(lvl, 'lamp', x1 - 20, top + 4)
     if pop:

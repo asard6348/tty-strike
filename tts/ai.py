@@ -1,10 +1,15 @@
 import math
 import random
 
+from .config import cfg
 from .data import WEAPONS
 from .util import CLK, rnd, clamp, bresenham
 
 # ---------------------------------------------------------------- HELPERS
+def level():
+    return min(3, cfg['gameplay']['difficulty'])
+
+
 RANGES = {
     'pistol': (10, 28), 'revolver': (12, 30), 'machine_pistol': (8, 22), 'sawedoff': (3, 9), 'smg': (10, 26),
     'rifle': (18, 42), 'shotgun': (4, 12), 'sniper': (55, 100), 'plasma': (14, 34), 'railgun': (35, 80),
@@ -62,6 +67,9 @@ class Brain:
         self.aim_off_t = 0
         self.drop_ok = False
         self.flip_t = 0
+        self.crouch_t = 0
+        self.lever_t = 0
+        self.last_hp = None
 
     # ------------------------------------------------------------ TARGETING
     def scan(self, f):
@@ -122,7 +130,7 @@ class Brain:
         self.scan_t -= 1
         if self.scan_t <= 0 and f.spec['ai'] != 'civilian':
             self.scan(f)
-            self.scan_t = random.randint(6, 12)
+            self.scan_t = int(random.randint(6, 12) * (1.6, 1.0, 0.8, 0.6)[level()])
         kind = f.spec['ai']
         if f.team == 0 and f.kind != 'player':
             kind = 'ally'
@@ -215,7 +223,7 @@ class Brain:
         cx, cy = f.center()
         sp = CLK.v(w['speed'] * (BOOSTED_K if w.get('proj') in BOOSTED else 1.0))
         t = min(60.0, math.hypot(tx - cx, (ty - cy) * 2) / max(sp, 0.05))
-        k = 0.45 + 0.55 * f.spec.get('aim', 0.5)
+        k = (0.45 + 0.55 * f.spec.get('aim', 0.5)) * (0.5, 1.0, 1.0, 1.1)[level()]
         return tx + vx * t * k, ty + vy * t * k * 0.5
 
     def vnav(self, f, tx, ty):
@@ -270,6 +278,33 @@ class Brain:
             it['jump_held'] = up
             it['down'] = not up
         return True
+
+    def lever_route(self, f, tx, ty):
+        if level() < 1 or f.armless:
+            return False
+        world = f.game.world
+        cx, cy = f.center()
+        self.lever_t -= 1
+        for d in world.doors:
+            if d['open'] or d['cur'] <= 0:
+                continue
+            dx = d['x'] + d['w'] / 2
+            if (cx - dx) * (tx - dx) >= 0 or abs(cx - dx) > 90 or abs(cy - d['y']) > 40:
+                continue
+            side = 1 if cx > dx else -1
+            for i in (0, 2):
+                lx, ly = d['lever'][i], d['lever'][i + 1]
+                if (1 if lx > dx else -1) != side:
+                    continue
+                if world.lever_near(cx, cy) is d and self.lever_t <= 0:
+                    world.toggle_door(d)
+                    self.lever_t = CLK.sec(3)
+                    return False
+                if abs(2 - ly - cy) > 8 and self.vnav(f, lx, 2 - ly):
+                    return True
+                self.walk_to(f, lx, 3)
+                return True
+        return False
 
     def goto(self, f, tx, ty, stop=2.0):
         if self.vnav(f, tx, ty):
@@ -347,7 +382,7 @@ class Brain:
             d = abs(tx - cx)
             vd = math.hypot(tx - cx, (ty - cy) * 2)
             ax, ay = self.lead(f, tgt, tx, ty)
-            self.aim_at(f, ax, ay + 1, (1.0 - f.spec.get('aim', 0.5)) * 2.5)
+            self.aim_at(f, ax, ay + 1, (1.0 - f.spec.get('aim', 0.5)) * 2.5 * (1.4, 1.0, 0.75, 0.5)[level()])
             self.choose_weapon(f, d)
             lo, hi = RANGES.get(f.wid, (6, 14))
             face = 1 if tx > cx else -1
@@ -355,7 +390,14 @@ class Brain:
             if melee_only:
                 lo, hi = 0, 4 + f.w.get('reach', 3)
             seen = los(game, cx, cy, tx, ty)
-            if abs(ty - cy) > 8 and self.vnav(f, tx, ty):
+            if self.last_hp is not None and f.hp < self.last_hp - 0.01 and level() >= 1 and random.random() < (0, 0.3, 0.5, 0.7)[level()]:
+                self.crouch_t = CLK.sec(rnd(0.6, 1.4))
+            elif self.crouch_t <= 0 and seen and d > lo and random.random() < (0.002, 0.004, 0.008, 0.012)[level()]:
+                self.crouch_t = CLK.sec(rnd(0.8, 2.0))
+            self.last_hp = f.hp
+            if self.lever_route(f, tx, ty):
+                pass
+            elif abs(ty - cy) > 8 and self.vnav(f, tx, ty):
                 pass
             elif not seen and self.seen_t < game.tick - CLK.sec(0.3):
                 it['mv'] = face
@@ -391,11 +433,18 @@ class Brain:
                 if 3 < d < 60 and 'throw' in f.inv and random.random() < (0.02 if blocked else 0.004):
                     it['grenade'] = True
                 self.fire_control(f, d, tgt)
-            if abs(ty - cy) > 6 and f.grounded and not it['jump_held'] and random.random() < 0.01:
+            if self.crouch_t > 0:
+                self.crouch_t -= 1
+                if f.grounded and not f.climbing:
+                    it['down'] = True
+                    it['mv'] = 0
+            if abs(ty - cy) > 6 and f.grounded and not it['jump_held'] and not it['down'] and random.random() < 0.01:
                 it['jump'] = True
             return
         if self.last_seen is not None and game.tick - self.seen_t < CLK.sec(6):
             lx, ly = self.last_seen
+            if self.lever_route(f, lx, ly):
+                return
             if self.goto(f, lx, ly, 3) and abs(ly - cy) <= 8:
                 self.last_seen = None
             if not f.climbing:
