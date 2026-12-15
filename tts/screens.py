@@ -12,8 +12,8 @@ from .ui import UI, Menu, tint, shadow_color, panel_color, readable, btn, toggle
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp, CLK
 
 SKY_MARGIN = 40
-SKY_REACH = 30
-CELL_ASPECT = 0.5
+SKY_FRAC = 0.07
+FORE_DEPTH = 1.1
 SKY_RATE = 9.0
 LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
@@ -43,6 +43,7 @@ class MainMenu:
         self.cam = [0.0, 0.0]
         self.bx = []
         self.cur_y = None
+        self.fore = (0, 0)
         self.embers = []
         self.btns = []
         self.sub = None
@@ -272,15 +273,32 @@ class MainMenu:
         else:
             nx = 0.3 * math.sin(self.t * 0.011)
             ny = 0.25 * math.sin(self.t * 0.008 + 1.3)
-        reach = min(SKY_REACH, SKY_MARGIN - 6)
-        tx, ty = nx * reach, ny * reach * CELL_ASPECT
+        rx = min(W * SKY_FRAC, (SKY_MARGIN - 6) / FORE_DEPTH)
+        ry = min(Hh * SKY_FRAC, (SKY_MARGIN - 6) / FORE_DEPTH)
+        tx, ty = nx * rx, ny * ry
         k = 1.0 - math.exp(-SKY_RATE / CLK.fps)
         self.cam[0] += (tx - self.cam[0]) * k
         self.cam[1] += (ty - self.cam[1]) * k
         for o, f in zip(self.sky, self.sky_k):
             o.sx = -PX * (SKY_MARGIN + int(round(f * self.cam[0] / PX)))
             o.sy = o.base_y - int(round(f * self.cam[1]))
+        self.shift_foreground()
         self.animate_buttons()
+
+    def shift_foreground(self):
+        if getattr(self.ground, 'transform', None) is None:
+            return
+        ox = -int(round(FORE_DEPTH * self.cam[0] / PX)) * PX
+        oy = -int(round(FORE_DEPTH * self.cam[1]))
+        dx, dy = ox - self.fore[0], oy - self.fore[1]
+        if not (dx or dy):
+            return
+        self.fore = (ox, oy)
+        self.ground.transform.x += dx
+        self.ground.transform.y -= dy
+        self.fig.move(dx, -dy)
+        self.ring.sx += dx
+        self.ring.sy += dy
 
     def animate_buttons(self):
         if not self.btns:
