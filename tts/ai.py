@@ -89,8 +89,8 @@ class Brain:
                 if los(game, fx, fy, ox, oy):
                     best, bd = o, d
         if best is not None:
-            if self.target is not best:
-                self.react = CLK.sec(rnd(0.25, 0.5) if f.team == 1 else rnd(0.2, 0.45))
+            if self.target is None:
+                self.react = CLK.sec((rnd(0.25, 0.5) if f.team == 1 else rnd(0.2, 0.45)) * (1.0, 0.9, 0.75, 0.6)[level()])
             self.target = best
             self.seen_t = game.tick
             self.last_seen = best.center()
@@ -327,6 +327,16 @@ class Brain:
         e = err * d * 0.1
         f.intent['aim'] = (tx + rnd(-e, e), ty + rnd(-e, e) * 0.5)
 
+    def aligned(self, f, tgt):
+        if tgt is None or getattr(tgt.root, 'transform', None) is None:
+            return False
+        cx, cy = f.center()
+        tx, ty = tgt.center()
+        ax, ay = f.intent['aim']
+        want = math.atan2(2.0 * (ty - cy), tx - cx)
+        have = math.atan2(2.0 * (ay - cy), ax - cx)
+        return abs((want - have + math.pi) % (2 * math.pi) - math.pi) < 0.3
+
     def fire_control(self, f, d, tgt):
         it = f.intent
         w = f.w
@@ -336,29 +346,32 @@ class Brain:
         if slot and slot['ammo'] <= 0:
             it['reload'] = True
             return
+        on_target = self.aligned(f, tgt)
         if self.react > 0:
-            self.react -= 1
+            self.react -= 2 if on_target else 1
             return
         if self.pause > 0:
-            self.pause -= 1
-            return
+            self.pause -= 4 if on_target else 1
+            if self.pause > 0:
+                return
+            self.pause = 0
         if self.burst <= 0:
             auto = w.get('auto')
             hostile_team = f.team == 1
-            self.burst = (random.randint(2, 4) if hostile_team else random.randint(3, 8)) if auto else 1
+            self.burst = (random.randint(2, 5) if hostile_team else random.randint(3, 8)) if auto else 1
             if not auto:
-                self.pause = CLK.sec(rnd(0.3, 1.1) * max(0.5, w['rate']) * (2.0 if hostile_team else 1.0))
+                self.pause = CLK.sec(rnd(0.15, 0.6) * max(0.5, w['rate']) * (1.3 if hostile_team else 1.0))
         it['atk'] = True
         it['atk_edge'] = True
         if f.cool == 0:
             self.burst -= 1
             if self.burst <= 0 and w.get('auto'):
-                self.pause = CLK.sec(rnd(0.9, 1.9) if f.team == 1 else rnd(0.3, 1.0))
+                self.pause = CLK.sec(rnd(0.4, 1.0) if f.team == 1 else rnd(0.2, 0.7))
 
     def choose_weapon(self, f, d):
         it = f.intent
         if 'main' in f.inv or 'side' in f.inv:
-            if d < 7 and f.cur != 'melee' and f.wid not in ('shotgun', 'sawedoff', 'flamer'):
+            if d < 5 and f.cur != 'melee' and f.wid not in ('shotgun', 'sawedoff', 'flamer'):
                 it['swap'] = 0
             elif d >= 10 and f.cur == 'melee':
                 it['swap'] = 2 if 'main' in f.inv else 1
@@ -424,7 +437,7 @@ class Brain:
                 it['atk'] = True
                 it['atk_edge'] = True
                 it['kick'] = d < 6.5 and random.random() < 0.18
-            elif close and f.w['kind'] == 'gun' and f.cur != 'melee' and f.wid in ('shotgun', 'sawedoff', 'flamer'):
+            elif close and f.w['kind'] == 'gun' and f.cur != 'melee':
                 self.fire_control(f, d, tgt)
             elif close:
                 it['kick'] = d < 6.5 and random.random() < 0.2

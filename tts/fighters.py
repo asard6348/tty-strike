@@ -271,7 +271,8 @@ class Fighter:
         pose['larm'], pose['rarm'] = side * random.uniform(-6, 18), side * random.uniform(-6, 18)
         pose['lforearm'], pose['rforearm'] = -side * random.uniform(12, 40), -side * random.uniform(12, 40)
         pose['head'] = side * random.uniform(-10, 10)
-        vx = self.root.physics.xvel / max(1.0, self.root.physics.mass)
+        rp = self.main_phys()
+        vx = rp.xvel / max(1.0, rp.mass) if rp is not None else 0.0
         lean = side if abs(vx) < 0.05 else (1 if vx > 0 else -1)
         pose['torso'] = lean * random.uniform(14, 28)
         sev = self.severed
@@ -402,6 +403,17 @@ class Fighter:
             for p in self.fig.parts.values():
                 p.physics.xvel += dvx * p.physics.mass
                 p.physics.yvel += dvy * p.physics.mass
+
+    def main_phys(self):
+        ph = getattr(self.root, 'physics', None)
+        if ph is not None:
+            return ph
+        if self.fig is not None:
+            for q in self.fig.parts.values():
+                ph = getattr(q, 'physics', None)
+                if ph is not None:
+                    return ph
+        return None
 
     def body_t(self):
         if self.box_on:
@@ -1873,8 +1885,8 @@ class Fighter:
             self.ragdoll_hands()
             self.update_gun()
         if self.rag_t <= 0:
-            p = self.root.physics
-            sp = (abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass)
+            p = self.main_phys()
+            sp = (abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) if p is not None else 0.0
             low = sp < 0.12
             if (low and self.fig.grounded) or self.rag_wait > CLK.sec(6):
                 if self.severed & set(LEG_PARTS):
@@ -2050,8 +2062,8 @@ class Fighter:
                 cx, cy = self.center()
                 self.game.fx.fire(cx + rnd(-1.5, 1.5), cy + rnd(-1, 2), 1)
         if self.dead_t > CLK.sec(1.8) and self.dead_t % 8 == 0:
-            p = self.root.physics
-            settled = (abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) < 0.06 and self.fig.grounded
+            p = self.main_phys()
+            settled = p is None or ((abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) < 0.06 and self.fig.grounded)
             if (settled or self.dead_t > CLK.sec(5) or self.view_gap() > 30) and self.game.world.supported(self.body_objs()):
                 self.sleep_body()
 
