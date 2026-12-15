@@ -8,11 +8,13 @@ from ttyengine import __version__ as ENGINE_VERSION
 from . import figtext as ft
 from . import term
 from .term import COLOR_MODES, CHARSETS
-from .ui import UI, Menu, tint, shadow_color, btn, toggle, choice, sep, text_input, key_bind, slot_row
-from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp
+from .ui import UI, Menu, tint, shadow_color, panel_color, readable, btn, toggle, choice, sep, text_input, key_bind, slot_row
+from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp, CLK
 
 SKY_MARGIN = 40
-SKY_GAIN = 0.5
+SKY_REACH = 30
+CELL_ASPECT = 0.5
+SKY_RATE = 9.0
 LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
                 ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
@@ -23,8 +25,8 @@ ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump /
 
 # ---------------------------------------------------------------- MAIN MENU
 class MainMenu:
-    BUTTONS = [('SINGLEPLAYER', 'Campaign run or sandbox'), ('MULTIPLAYER', 'Co-op over the network'),
-               ('SETTINGS', 'Graphics, audio, controls'), ('CREDITS', ''), ('QUIT', '')]
+    BUTTONS = [('SINGLEPLAYER', 'Play a campaign run or build in the sandbox'), ('MULTIPLAYER', 'Host or join a co-op game over the network'),
+               ('SETTINGS', 'Change graphics, sound and key bindings'), ('CREDITS', 'See who made this'), ('QUIT', 'Exit to the terminal')]
 
     def __init__(self, app):
         self.app = app
@@ -39,6 +41,8 @@ class MainMenu:
         self.t = 0
         self.mouse_moved = False
         self.cam = [0.0, 0.0]
+        self.bx = []
+        self.cur_y = None
         self.embers = []
         self.btns = []
         self.sub = None
@@ -87,7 +91,7 @@ class MainMenu:
             ui.add(px('█'), (40 + (i % 4) * 2 - 4 + (Hh - i) // 3) // PX * PX, i, fg=rgb(th['alt'], 0.9), z=-19, alpha=0.4)
         self.build_main()
         ver = f'tty-engine {ENGINE_VERSION}'
-        self.ver = ui.add(ver, max(0, W - ft.width(ver, ft.S) - 2), 0, fg=tint('dim2'), z=50, font=ft.S)
+        self.ver = ui.add(ver, max(0, W - len(ver) - 2), Hh - 1, fg=tint('dim'), z=52)
         self.build_showcase()
         self.refresh_stats()
         self.refresh_buttons()
@@ -122,19 +126,25 @@ class MainMenu:
         self.btn_w = max(ft.width(n, self.btn_font) for n in names) + 8
         y0 = self.title_h + 1
         self.cursor = ui.add('\n'.join(['\u2588\u2588'] * self.btn_h), 0, 0, fg=th['accent'], z=51)
+        self.bx = []
+        self.intro = 0
         for i in range(len(self.BUTTONS)):
             o = ui.add('', 5 + i * 2, y0 + i * (self.btn_h + ft.gap(self.btn_font) + 1), z=50)
             self.btns.append(o)
-        self.hint = ui.add('', 3, Hh - 5, fg=tint('text'), z=50)
+            self.bx.append(float(o.sx))
+        self.cur_y = None
+        self.foot_back = ui.add('\n'.join([' ' * W] * 6), 0, Hh - 6, z=46, bg=panel_color(), alpha=0.9)
+        self.hint = ui.add('', 3, Hh - 5, fg=(255, 255, 255), z=50)
         self.stats = ui.add('', 3, Hh - 4, fg=rgb(th['accent'], 0.95), z=50)
-        self.tip = ui.add('', 0, Hh - 2, fg=rgb(th['alt'], 0.8), z=50)
+        self.keys = ui.add('', 3, Hh - 3, fg=tint('dim'), z=50)
+        self.tip = ui.add('', 0, Hh - 2, fg=mix(th['alt'], (255, 255, 255), 0.35), z=50)
         unit = '   *   '.join(random.sample(TIPS, len(TIPS))) + '   *   '
         unit = unit.translate(ft._SUBS)
         self.tip_str = unit * 2 + unit[:W]
         self.tip_period = len(unit)
 
     def clear_main(self):
-        for o in self.btns + self.title_o + [self.cursor, self.hint, self.stats, self.tip]:
+        for o in self.btns + self.title_o + [self.cursor, self.hint, self.stats, self.tip, self.keys, self.foot_back]:
             self.ui.remove(o)
         self.btns, self.title_o = [], []
 
@@ -200,17 +210,20 @@ class MainMenu:
             name, desc = self.BUTTONS[i]
             sel = i == self.sel
             self.ui.text(o, '\n'.join(ft.rows(name, self.btn_font)))
-            o.transform.fg = (255, 255, 255) if sel else rgb(th['accent'], 0.75)
-            if sel:
-                self.cursor.sx, self.cursor.sy = o.sx - 4, o.sy
+            o.transform.fg = (255, 255, 255) if sel else readable(rgb(th['accent'], 0.8), th['sky'], 4.5)
         self.say(self.hint, self.BUTTONS[self.sel][1])
+        self.say(self.keys, 'Up/Down choose     Enter select     Esc quit     Mouse: hover and click')
 
     def refresh_stats(self):
         if self.mode != 'main':
             return
         s = cfg['stats']
-        self.say(self.stats, '%s  |  kills %d  |  deaths %d  |  best depth %d  |  best score %d  |  played %s' % (
-            cfg['player']['name'], s['kills'], s['deaths'], s['best_depth'], s['best_score'], fmt_time(s['playtime'])))
+        name = cfg['player']['name']
+        if not (s['kills'] or s['deaths'] or s['best_depth']):
+            self.say(self.stats, 'Welcome, %s. Start a run to set your first record.' % name)
+        else:
+            self.say(self.stats, '%s     Kills %d     Deaths %d     Best depth %d     Best score %d     Played %s' % (
+                name, s['kills'], s['deaths'], s['best_depth'], s['best_score'], fmt_time(s['playtime'])))
 
     # ------------------------------------------------------------ UPDATE
     def update(self):
@@ -253,15 +266,42 @@ class MainMenu:
 
     def follow_cursor(self):
         W, Hh = self.scene.dimx, self.scene.dimy
-        tx = ty = 0.0
         if self.mouse_moved:
-            tx = (self.mx[0] - W / 2.0) * SKY_GAIN
-            ty = (self.mx[1] - Hh / 2.0) * SKY_GAIN
-        self.cam[0] += (tx - self.cam[0]) * 0.35
-        self.cam[1] += (ty - self.cam[1]) * 0.35
+            nx = clamp(self.mx[0] / max(1.0, W - 1.0) * 2.0 - 1.0, -1.0, 1.0)
+            ny = clamp(self.mx[1] / max(1.0, Hh - 1.0) * 2.0 - 1.0, -1.0, 1.0)
+        else:
+            nx = 0.3 * math.sin(self.t * 0.011)
+            ny = 0.25 * math.sin(self.t * 0.008 + 1.3)
+        reach = min(SKY_REACH, SKY_MARGIN - 6)
+        tx, ty = nx * reach, ny * reach * CELL_ASPECT
+        k = 1.0 - math.exp(-SKY_RATE / CLK.fps)
+        self.cam[0] += (tx - self.cam[0]) * k
+        self.cam[1] += (ty - self.cam[1]) * k
         for o, f in zip(self.sky, self.sky_k):
             o.sx = -PX * (SKY_MARGIN + int(round(f * self.cam[0] / PX)))
             o.sy = o.base_y - int(round(f * self.cam[1]))
+        self.animate_buttons()
+
+    def animate_buttons(self):
+        if not self.btns:
+            return
+        k = 1.0 - math.exp(-14.0 / CLK.fps)
+        self.intro += 1
+        for i, o in enumerate(self.btns):
+            if getattr(o, 'transform', None) is None:
+                continue
+            base = 5 + i * 2
+            target = base + (3 if i == self.sel else 0)
+            self.bx[i] += (target - self.bx[i]) * k
+            delay = i * CLK.sec(0.07)
+            rise = clamp((self.intro - delay) / CLK.sec(0.35), 0.0, 1.0)
+            slide = (1.0 - rise) ** 3 * 24
+            o.sx = int(round(self.bx[i] - slide))
+        if 0 <= self.sel < len(self.btns):
+            tgt = self.btns[self.sel].sy
+            self.cur_y = tgt if self.cur_y is None else self.cur_y + (tgt - self.cur_y) * k
+            self.cursor.sy = int(round(self.cur_y))
+            self.cursor.sx = int(round(self.bx[self.sel])) - 4
 
     def animate_hero(self):
         sc = self.scene
@@ -333,7 +373,7 @@ class MainMenu:
                 self.refresh_buttons()
             return
         for i, o in enumerate(self.btns):
-            if o.sy <= y < o.sy + self.btn_h and o.sx - 4 <= x < o.sx + self.btn_w:
+            if o.sy <= y < o.sy + self.btn_h and 5 + i * 2 - 4 <= x < 5 + i * 2 + self.btn_w:
                 if ev == 'move' and self.sel != i:
                     self.sel = i
                     self.sfx.play('ui_move', 0.4, gap=0.05)
@@ -380,10 +420,10 @@ class MainMenu:
     def slot_label(self, i, kind):
         m = slot_meta(i, kind)
         if not m:
-            return 'Slot %d   empty' % i
+            return 'Slot %d - empty' % i
         if kind == 'sbx':
-            return 'Slot %d   sandbox, %s' % (i, m.get('level', ''))
-        return 'Slot %d   D%d %s, %d pts, %s' % (i, m['depth'], m.get('level', ''), m.get('score', 0), fmt_time(m.get('time', 0)))
+            return 'Slot %d - sandbox, %s' % (i, m.get('level', ''))
+        return 'Slot %d - depth %d, %s, %d pts, %s' % (i, m['depth'], m.get('level', ''), m.get('score', 0), fmt_time(m.get('time', 0)))
 
     def switch_mode(self, i):
         kind = 'sandbox' if i else 'play'
@@ -403,10 +443,10 @@ class MainMenu:
 
     def mission_options(self, g):
         return [
-            choice('Difficulty', lambda: g['difficulty'], lambda i: g.__setitem__('difficulty', i), ['Casual', 'Standard', 'Hard', 'Brutal'], 'Damage you take'),
+            choice('Difficulty', lambda: g['difficulty'], lambda i: g.__setitem__('difficulty', i), ['Casual', 'Standard', 'Hard', 'Brutal'], 'Enemy aim and reactions, and the damage you take'),
             choice('Enemy density', lambda: g['enemies'], lambda i: g.__setitem__('enemies', i), ['None', 'Normal', 'High', 'Insane']),
-            choice('Allied squad', lambda: g['allies'], lambda i: g.__setitem__('allies', i), ['0', '1', '2', '3', '4'], 'Marines that follow you'),
-            choice('Civilians', lambda: g['neutrals'], lambda i: g.__setitem__('neutrals', i), ['None', 'Some', 'Many'], 'Rescue them or not'),
+            choice('Allied squad', lambda: g['allies'], lambda i: g.__setitem__('allies', i), ['0', '1', '2', '3', '4'], 'Marines that follow and fight beside you'),
+            choice('Civilians', lambda: g['neutrals'], lambda i: g.__setitem__('neutrals', i), ['None', 'Some', 'Many'], 'Neutral people you can rescue for rewards'),
             choice('World size', lambda: g['world_size'], lambda i: g.__setitem__('world_size', i), ['Small', 'Medium', 'Large']),
             choice('Biome', lambda: BIOMES.index(g['biome']), lambda i: g.__setitem__('biome', BIOMES[i]), [b.title() for b in BIOMES]),
             text_input('Seed', lambda: g['seed'], lambda v: g.__setitem__('seed', v), 14, 'Blank for random'),
@@ -452,22 +492,22 @@ class MainMenu:
             return self.multi_items(mp['mode']), 'Multiplayer'
         slot_kind = 'run' if kind == 'play' else 'sbx'
         items = [choice('Mode', lambda: 1 if self.panel_kind == 'sandbox' else 0, self.switch_mode, ['Campaign', 'Sandbox'],
-                        '' if kind == 'play' else 'Free mode: build, break, spawn'),
+                        '' if kind == 'play' else 'Free play: build, break and spawn anything'),
                  sep('Save slots' if kind == 'play' else 'Sandbox slots')]
         for i in range(1, SLOTS + 1):
             m = slot_meta(i, slot_kind)
             lab = self.slot_label(i, slot_kind)
             verb = 'CONTINUE' if m else ('NEW RUN' if kind == 'play' else 'NEW SANDBOX')
             if m and self.confirm == i:
-                lab = 'Delete slot %d? Press X again' % i
-                hint = 'Cannot be undone'
+                lab = 'Delete slot %d? Press again to confirm' % i
+                hint = 'This cannot be undone'
             else:
-                hint = verb.title()
+                hint = {'CONTINUE': 'Continue this save', 'NEW RUN': 'Start a new run in this slot', 'NEW SANDBOX': 'Start a new sandbox in this slot'}[verb]
             items.append(slot_row(lab, lambda i=i: self.app.start_game(kind, i), hint,
                                   (lambda i=i, k=slot_kind: self.delete(i, k)) if m else None))
-        items.append(sep('Gameplay options'))
+        items.append(sep('Options'))
         if kind == 'play':
-            items += self.mission_options(g) + [toggle('Perma-death', lambda: g['permadeath'], lambda v: g.__setitem__('permadeath', v), 'Death deletes the slot')]
+            items += self.mission_options(g) + [toggle('Perma-death', lambda: g['permadeath'], lambda v: g.__setitem__('permadeath', v), 'Dying deletes this save slot')]
         else:
             items += [
                 choice('Arena', lambda: ['random', 'flat', 'void'].index(sb['arena']), lambda i: sb.__setitem__('arena', ['random', 'flat', 'void'][i]), ['Random world', 'Flat arena', 'Void']),
@@ -555,12 +595,12 @@ class SettingsPanel:
         gr, au = cfg['graphics'], cfg['audio']
         pct = [str(i * 10) + '%' for i in range(11)]
         name = self.tabs[self.tab]
-        later = 'Applies from the next run' if self.ingame else ''
+        later = 'Takes effect from the next run' if self.ingame else ''
         tabs = [choice('Category', lambda: self.tab, self.set_tab, self.tabs, '')]
         if name == 'Player':
             items = tabs + [sep('Operative'), text_input('Player name', lambda: cfg['player']['name'], lambda v: cfg['player'].__setitem__('name', v), 16, 'Name of your operative in the run', 'Operative')]
             if not self.ingame:
-                items += [sep(), btn('Reset statistics', self.reset_stats, 'Clears kills, deaths and records'),
+                items += [sep(), btn('Reset statistics', self.reset_stats, 'Clears kills, deaths and best records'),
                           btn('Reset all settings', self.reset_all, 'Graphics, audio, controls and run options back to defaults')]
             return items + [self.back_btn()]
         if name == 'Graphics':
@@ -597,7 +637,7 @@ class SettingsPanel:
                 btn('Rescan music folder', self.rescan, 'menu*, game*, combat*, sandbox*, gameover*, victory*'),
                 btn('Test sound', lambda: self.sfx.play('explosion', 1.0), 'Plays an explosion at the current effects volume'),
                 self.back_btn()]
-        items = tabs + [sep('Select a row and press a key')]
+        items = tabs + [sep('Select an action, then press a key')]
         for a, n in ACTION_NAMES:
             items.append(key_bind(n, a))
         items += [sep('Mouse: LMB, RMB, MMB, wheel'), btn('Reset controls', self.reset_controls, 'Restore the default keys'), self.back_btn()]
@@ -717,6 +757,8 @@ class Settings(SettingsPanel):
 
 # ---------------------------------------------------------------- CREDITS
 class Credits:
+    FADE_ROWS = 7
+
     def __init__(self, app):
         self.app = app
         self.ui = app.ui
@@ -724,26 +766,47 @@ class Credits:
         self.t = 0
         th = cfg.theme
         self.scene.bgcolor = th['sky']
+        self.bg = th['sky']
         self.lines = []
         W, Hh = self.scene.dimx, self.scene.dimy
+        gap = 5 if Hh >= 36 else 3
         y = Hh
         for a, b in CREDITS:
-            for txt, col, font in ((a.upper(), th['accent'], ft.S), (b, tint('text'), ft.M if Hh >= 50 else ft.S)):
+            for txt, col, font, after in ((a.upper(), th['accent'], ft.S, 1), (b, tint('text'), ft.M if Hh >= 50 else ft.S, 0)):
                 o = self.ui.add(txt, max(0, (W - ft.width(txt, font)) // 2), y, fg=col, z=60, font=font, shadow=font != ft.S)
-                self.lines.append([o, float(y), ft.height(font)])
-                y += ft.height(font)
-            y += 3
+                self.lines.append([o, float(y), ft.height(font), col, None])
+                y += ft.height(font) + after
+            y += gap
         self.span = y - Hh
-        self.foot = self.ui.add('press any key', 2, Hh - 2, fg=tint('text'), z=70)
+        self.foot_back = self.ui.add('\n'.join([' ' * W] * 3), 0, Hh - 3, z=68, bg=panel_color())
+        self.foot = self.ui.add('', 0, Hh - 2, fg=tint('text'), z=70)
+
+    def fade(self, ln):
+        Hh = self.scene.dimy
+        y, h = ln[1], ln[2]
+        edge = min(y + h / 2.0, Hh - 3 - (y + h / 2.0))
+        k = clamp(edge / self.FADE_ROWS, 0.0, 1.0)
+        k = k * k * (3.0 - 2.0 * k)
+        k = round(k * 12) / 12.0
+        if k != ln[4]:
+            ln[4] = k
+            ln[0].transform.fg = mix(self.bg, ln[3], k)
 
     def update(self):
         self.t += 1
+        W, Hh = self.scene.dimx, self.scene.dimy
         for ln in self.lines:
-            ln[1] -= 0.18
+            ln[1] -= 5.4 / CLK.fps
             ln[0].sy = int(ln[1])
+            self.fade(ln)
         if all(ln[1] + ln[2] < 0 for ln in self.lines):
             for ln in self.lines:
                 ln[1] += self.scene.dimy + self.span
+        msg = 'Press any key to return'
+        self.foot.sx = max(0, (W - len(msg)) // 2)
+        self.ui.text(self.foot, msg)
+        pulse = 0.6 + 0.4 * math.sin(self.t * 2.0 * math.pi / (CLK.fps * 2.4))
+        self.foot.transform.fg = mix(tint('dim'), tint('text'), pulse)
         self.ui.sync()
 
     def key(self, k):

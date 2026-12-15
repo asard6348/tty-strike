@@ -12,13 +12,42 @@ def shadow_color():
     return mix(cfg.theme['sky'], (0, 0, 0), 0.6)
 
 
+def luminance(c):
+    def lin(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = c
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    if la < lb:
+        la, lb = lb, la
+    return (la + 0.05) / (lb + 0.05)
+
+
+def readable(fg, bg, ratio=4.5):
+    c = tuple(fg)
+    for i in range(21):
+        if contrast(c, bg) >= ratio:
+            return c
+        c = mix(c, (255, 255, 255), 0.12)
+    return c
+
+
 def tint(kind):
     th = cfg.theme
+    bg = th['sky']
     if kind == 'text':
-        return mix(th['accent'], (232, 234, 240), 0.78)
+        return readable(mix(th['accent'], (232, 234, 240), 0.78), bg, 9.0)
     if kind == 'dim':
-        return mix(th['sky2'], (170, 172, 180), 0.5)
-    return mix(th['accent'], (170, 172, 180), 0.55)
+        return readable(mix(th['sky2'], (170, 172, 180), 0.5), bg, 4.5)
+    return readable(mix(th['accent'], (170, 172, 180), 0.55), bg, 6.0)
+
+
+def panel_color():
+    return mix(cfg.theme['sky'], (0, 0, 0), 0.45)
 
 
 class UI:
@@ -162,6 +191,9 @@ class Menu:
         self.title_o = None
         self.cursor_o = None
         self.pos_o = None
+        self.back_o = None
+        self.edge_o = None
+        self.foot_o = None
         self.x = self.y = 0
         self.build()
         self.move(0)
@@ -300,6 +332,10 @@ class Menu:
         self.total = fixed + self.body_h
         if self.title:
             self.title_o = ui.add(self.title.upper(), 0, 0, fg=self.accent, z=self.z, font=self.tfont, shadow=True)
+        blank = '\n'.join([' ' * self.width] * (self.total + 1))
+        self.back_o = ui.add(blank, 0, 0, z=self.z - 3, bg=panel_color(), alpha=0.9)
+        self.edge_o = ui.add('\n'.join(['\u2588'] * (self.total + 1)), 0, 0, fg=rgb(self.accent, 0.55), z=self.z - 2)
+        self.foot_o = ui.add('', 0, 0, fg=tint('dim'), z=self.z)
         self.pos_o = ui.add('', 0, 0, fg=rgb(self.accent, 0.8), z=self.z, font=ft.S)
         self.cursor_o = ui.add('', 0, 0, fg=self.accent, z=self.z)
         for i, it in enumerate(self.items):
@@ -375,6 +411,9 @@ class Menu:
         if self.title_o:
             self.title_o.sx, self.title_o.sy = x + self.PAD, cy
             cy += ft.height(self.tfont) + 1
+        self.back_o.sx, self.back_o.sy = x, y
+        self.edge_o.sx, self.edge_o.sy = x, y
+        self.foot_o.sx, self.foot_o.sy = x + self.PAD, y + self.total - 2
         self.pos_o.sy = y + self.total - self.hint_h - 1
         py = y + self.total - self.hint_h - 1 - self.pin_h
         for i, o in enumerate(self.rows):
@@ -404,11 +443,12 @@ class Menu:
             self.ui.text(self.cursor_o, '\n'.join(['\u2588\u2588'] * (self.heights[self.sel] - ft.gap(self.font))))
 
     def destroy_objects(self):
-        for o in self.rows + [self.hint_o, self.title_o, self.pos_o, self.cursor_o]:
+        for o in self.rows + [self.hint_o, self.title_o, self.pos_o, self.cursor_o, self.back_o, self.edge_o, self.foot_o]:
             if o is not None:
                 self.ui.remove(o)
         self.rows = []
         self.hint_o = self.title_o = self.pos_o = self.cursor_o = None
+        self.back_o = self.edge_o = self.foot_o = None
 
     def destroy(self):
         self.destroy_objects()
@@ -495,6 +535,15 @@ class Menu:
         if len(hint) > room:
             hint = hint[:max(0, room - 3)] + '...'
         self.ui.text(self.hint_o, hint)
+        room = self.inner - 2 * self.PAD + 6
+        if self.capture is not None:
+            opts = ['Press the new key     Esc cancels', 'Press the new key', 'New key?']
+        elif self.editing is not None:
+            opts = ['Type to edit     Enter confirms     Esc done', 'Type     Enter confirms', 'Enter confirms']
+        else:
+            opts = ['Up/Down choose     Left/Right change     Enter select     Esc back', 'Up/Down  Left/Right  Enter  Esc back', 'Arrows  Enter  Esc']
+        foot = next((o for o in opts if len(o) <= room), opts[-1][:max(0, room)])
+        self.ui.text(self.foot_o, foot)
         self.place_cursor()
 
     def move(self, d):
