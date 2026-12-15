@@ -27,6 +27,8 @@ shading the ground with a character ramp instead of colour.
 - **Settings** has Player (name, resets), Graphics, Audio and Controls (every action is rebindable). Graphics options never
   change gameplay. Everything, plus player name and lifetime stats, is saved in `config.json`.
 - **Credits**, **Quit**.
+- Every menu shows its controls in a footer line. The main menu background drifts with the mouse (a gentle sway when it
+  has not moved), and the Difficulty row also scales how well enemies aim and react, not only the damage you take.
 
 ## How it plays
 
@@ -37,11 +39,20 @@ shading the ground with a character ramp instead of colour.
   lifetime stats, best depth and best score carry over. With it off you respawn instead. The game saves at the start of
   each sector and on **Save & quit**, and the death screen offers **Restart run** (fresh sector 1, same options).
 - Enemies: troopers, gunners, marksmen, rocketeers, cyborgs, brutes, hunter drones, sentry turrets and wardens.
-  Allied marines follow you. Civilians and scientists can be rescued (or not) and pay back in medkits.
+  Ground enemies move the way you do: they jump, climb ladders, take off from them, find a ladder to reach you above or
+  below, shoot or kick their way through obstacles, lead moving targets, switch to fists or melee up close and crouch
+  under fire. From Standard up they also pull levers to open doors that block them. Difficulty scales their aim,
+  lead, reaction time and crouching. Every weapon a fighter carries drops when it dies. Allied marines follow you. Civilians and scientists can be rescued (or not) and pay back in medkits.
 - Fists, kick, slide kick, five melee weapons (knife, baton, plasma katana, breach axe, gravity maul) and 15 guns
   (pistols, SMGs, rifles, shotguns, sniper, plasma, railgun, arc caster, rocket and grenade launchers, flamethrower,
   minigun), plus grenades and mines. Loot comes in common, rare and epic tiers.
 - Each limb has its own hit points. Shot-off limbs and heads are real objects; losing a leg means bleeding out.
+  A fighter with no legs falls and can still punch and shoot but not kick. A fighter with no arms puts weapons away and
+  can only kick. Knocked-out fighters (ragdolled by a blast or a hit) can do nothing until they recover. Corpses are
+  phantom: you walk through them, bullets still hit them and they pile up on each other.
+- Structures are meant to be passable. Towers have walk-through legs, an inner ladder and a solid sniper platform
+  that can still be toppled. Bunkers have a roof ladder. The crashed ship has open ends, and its blast door is opened
+  and closed with the levers on either side (**E**).
 - New players get control signs on the back wall of the starter station, an `EXIT >> n` pointer and a **How to play**
   page in the pause menu.
 
@@ -50,6 +61,7 @@ shading the ground with a character ramp instead of colour.
 | Action | Key |
 |---|---|
 | Move / jump / climb up (ladders are climbed fast) | A D / W or Space |
+| Leave a ladder | hold A or D while climbing, jump toward it holding a direction |
 | Crouch, slide (crouch while running), climb down | S |
 | Ledge climb | jump at an edge while holding A or D toward it; S lets go |
 | Wall jump | press jump in the air while touching a wall |
@@ -57,7 +69,7 @@ shading the ground with a character ramp instead of colour.
 | Kick (the leg winds back before it strikes, and the recovery is slow) | C or MMB |
 | Parry / block (tap right before a melee hit for a perfect parry) | RMB or L |
 | Reload | R |
-| Use, pick up, rescue, extract | E |
+| Use, pick up, rescue, extract, pull levers | E |
 | Throw grenade | G |
 | Drop held item | K (one grenade at a time; guns keep their ammo) |
 | Switch weapon | wheel, Q, 1 2 3 |
@@ -68,6 +80,7 @@ shading the ground with a character ramp instead of colour.
 Keys 1 2 3, Esc, Tab, Enter, Backspace and the sandbox keys (B M T N H V [ ] - =) are reserved and cannot be rebound,
 so no binding ever conflicts with them. Rebinding a key that another action uses moves it to the new action.
 
+You cannot shoot, kick or throw while moving on a ladder and the weapon is hidden; stop and hang still to fight.
 Movement is forgiving: coyote time, a jump buffer and a step-down snap keep small steps from turning into falls.
 Fall damage only starts after the first landing, and enemies do not notice you until then.
 
@@ -83,7 +96,7 @@ One player hosts: **Multiplayer > Host game** (port, optional password, the usua
 **Join game** with `host` or `host:port`. The host runs the whole game; guests send their controls and see the world
 the host streams to them over the engine's `net` module (TCP, default port 7777). Everybody shares the sector, the score
 and the enemies. A downed player respawns next to a living teammate after a few seconds; when everyone is down the run
-ends. The pause menu does not stop the game for others. There are no saves in multiplayer.
+ends. The pause menu does not stop the game for others, and neither does dying: the world keeps running behind the death screen. There are no saves in multiplayer.
 
 The **Mode** row switches the hosted game between **Campaign** and **Sandbox**. In a multiplayer sandbox every player
 has their own tool set: **B** cycles tools, **M** the material or item, **[ ]** or the wheel the size, left and right
@@ -104,7 +117,8 @@ cellular simulation: Python cannot afford that at terminal frame rates.
   dismembered; bullets and melee still hit every individual part, and headshots deal more than double damage.
 - Bullets are fast and drawn as streaks, fast movement leaves translucent afterimages and melee weapons leave a swing
   trail (toggles: Bullet tracers, Motion trails). Punches and kicks use the whole body and a sector-shaped hitbox.
-- Enemies fire in bursts with a persistent aim error, so they can be outplayed.
+- Enemies fire in bursts with a persistent aim error, so they can be outplayed. Pausing with Esc freezes all physics
+  in singleplayer; the death screen does not.
 
 ## Display
 
