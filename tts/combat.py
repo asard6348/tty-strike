@@ -347,8 +347,11 @@ class Combat:
                         self.explode(x, y, g.blast, g.dmg, 3.0, 1.0, g.owner)
                         g.o.discard()
                         continue
-                if g.o.physics.dynamic and abs(g.o.physics.yvel) + abs(g.o.physics.xvel) < 0.01:
-                    g.o.physics.dynamic = False
+                if g.o.physics.dynamic:
+                    if abs(g.o.physics.yvel) + abs(g.o.physics.xvel) < 0.01 and self.game.world.supported([g.o]):
+                        g.o.physics.dynamic = False
+                elif (self.game.tick + id(g)) % 10 == 0 and not self.game.world.supported([g.o]):
+                    g.o.physics.dynamic = True
                 keep.append(g)
                 continue
             g.fuse -= 1

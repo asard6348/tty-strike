@@ -721,6 +721,7 @@ class World:
                     xs = [p_[0] for p_ in pts]
                     ys = [p_[1] for p_ in pts]
                     self.support_q.append((min(xs) - rr, max(xs) + rr, min(ys) - rr, max(ys) + rr))
+                    self.wake_bodies(min(xs) - rr, max(xs) + rr, min(ys) - rr, max(ys) + rr + 1)
                 if o not in self.dirty:
                     self.dirty[o] = self.tick + (0 if big else 8)
                 elif big:
@@ -968,14 +969,32 @@ class World:
             if o.physics.dynamic is False and mat != 'bed':
                 self.awake[o] = 0
 
+    def wake_bodies(self, x0, x1, y0, y1):
+        game = self.game
+
+        def touches(o):
+            ph = getattr(o, 'physics', None)
+            b = ph.bounds() if ph is not None else None
+            return b is not None and not (b[1] < x0 or b[0] > x1 or b[3] < y0 or b[2] > y1)
+
+        for f in game.fighters:
+            if f.dead and f.asleep_body and any(touches(p) for p in f.body_objs()):
+                f.wake_body()
+        for g in list(game.gibs_still):
+            if getattr(g, 'transform', None) is not None and touches(g):
+                game.wake_gib(g)
+
     def pop_prop(self, o):
         t = o.transform
         cx, cy = t.center()
         col = t.fg or (200, 200, 200)
+        b = o.physics.bounds()
         if o in self.props:
             self.props.remove(o)
         self.awake.pop(o, None)
         o.discard()
+        if b is not None:
+            self.wake_bodies(b[0] - 3, b[1] + 3, b[2] - 3, b[3] + 4)
         self.game.stats_destroyed()
         return cx, cy, col
 
