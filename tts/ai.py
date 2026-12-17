@@ -63,6 +63,12 @@ class Brain:
         self.panic = 0
         self.threat = None
         self.detour = 0
+        self.jump_cd = 0
+        self.commit_t = 0
+        self.commit_m = 0
+        self.commit_x = 0.0
+        self.prog_d = None
+        self.prog_t = 0
         self.aim_off = (0.0, 0.0)
         self.aim_off_t = 0
         self.drop_ok = False
@@ -126,6 +132,8 @@ class Brain:
         it['fly'] = 0
         it['boost'] = 1.0
         self.drop_ok = False
+        if self.jump_cd > 0:
+            self.jump_cd -= 1
         game = f.game
         self.scan_t -= 1
         if self.scan_t <= 0 and f.spec['ai'] != 'civilian':
@@ -138,7 +146,16 @@ class Brain:
             kind = 'ally'
         if f.armless and kind == 'sniper':
             kind = 'soldier'
+        if self.commit_t > 0:
+            self.commit_t -= 1
+            if f.grounded and self.commit_t < CLK.sec(0.6) or f.climbing or f.ledge is not None:
+                self.commit_t = 0
         getattr(self, 'do_' + kind, self.do_soldier)(f)
+        if self.commit_t > 0 and not f.grounded and f.ledge is None:
+            if (f.center()[0] - self.commit_x) * self.commit_m >= -2:
+                it['mv'] = 0
+            elif it['mv'] == 0:
+                it['mv'] = self.commit_m
 
     # ------------------------------------------------------------ MOVEMENT HELPERS
     def walk_to(self, f, tx, stop=2.0):
@@ -159,10 +176,84 @@ class Brain:
                 return False
         return True
 
+    def sim_jump(self, f, mv):
+        from .fighters import WALK_SPEED, MOVE_BOOST
+        world = f.game.world
+        cx, cy = f.center()
+        sp = WALK_SPEED * MOVE_BOOST * f.spec['speed'] * f.intent.get('boost', 1.0) if mv else 0.0
+        x, y, vy = cx, cy, 0.95
+        for _ in range(90):
+            x += mv * sp
+            y += vy
+            vy -= 0.06
+            col = int(round(x + mv * 3)) if mv else int(round(x))
+            if mv and vy > -0.2 and any(world.terrain_at(col, r) for r in range(int(round(y - 3)), int(round(y + 5)))):
+                return None
+            if vy > 0 and world.terrain_at(int(round(x)), int(round(y + 6))):
+                vy = 0.0
+            if vy < 0:
+                row = int(round(y - 5.5))
+                if world.terrain_at(int(round(x)), row):
+                    side = int(round(x - mv * 2)) if mv else int(round(x + 2))
+                    if not (world.terrain_at(side, row) or world.terrain_at(int(round(x + mv * 2)) if mv else int(round(x - 2)), row)):
+                        continue
+                    ly = row + 1 + 5.5
+                    if any(world.terrain_at(int(round(x)), r) for r in range(int(ly) + 1, int(ly) + 9)):
+                        return None
+                    return x, ly
+                if y < cy - 40:
+                    return None
+        return None
+
+    def gap_jump(self, f):
+        if self.jump_cd > 0 or f.fig is None:
+            return False
+        mv = f.intent['mv']
+        if not mv:
+            return False
+        cx, cy = f.center()
+        plan = self.sim_jump(f, mv)
+        if plan is None or (plan[0] - cx) * mv < 6 or plan[1] < cy - 9:
+            return False
+        it = f.intent
+        it['jump'] = True
+        it['jump_held'] = True
+        self.jump_cd = CLK.sec(0.6)
+        self.commit_m = mv
+        self.commit_x = plan[0]
+        self.commit_t = CLK.sec(0.9)
+        return True
+
+    def best_jump(self, f, px, py):
+        if self.jump_cd > 0 or not f.grounded or f.fig is None:
+            return False
+        cx, cy = f.center()
+        cur = abs(px - cx) + 1.5 * abs(py - cy)
+        best, bs, bx = None, cur - 4, cx
+        for m in (1, -1, 0):
+            plan = self.sim_jump(f, m)
+            if plan is None:
+                continue
+            sc = abs(px - plan[0]) + 1.5 * abs(py - plan[1])
+            if sc < bs:
+                best, bs, bx = m, sc, plan[0]
+        if best is None:
+            return False
+        it = f.intent
+        it['mv'] = best
+        it['jump'] = True
+        it['jump_held'] = True
+        self.jump_cd = CLK.sec(0.7)
+        self.commit_m = best
+        self.commit_x = bx
+        self.commit_t = CLK.sec(0.9)
+        return True
+
     def hop(self, f):
         it = f.intent
         if f.fig is None or not it['mv']:
             return
+        adv = f.adv_moves()
         if self.flip_t > 0:
             self.flip_t -= 1
             it['mv'] = self.dir
@@ -172,8 +263,14 @@ class Brain:
         if not f.grounded:
             if blocked:
                 it['jump_held'] = True
+                if adv and f.air_t > 3 and f.vy_est <= CLK.v(0.05) and f.wj_cd < f.game.tick:
+                    it['jump'] = True
+            elif adv and not self.drop_ok and f.coyote > 0 and f.air_t < 6 and not f.climbing:
+                self.gap_jump(f)
             return
         if not self.drop_ok and not f.climbing and self.edge_ahead(f):
+            if adv and self.gap_jump(f):
+                return
             self.dir = -it['mv']
             it['mv'] = 0
             self.stuck = 0
@@ -184,7 +281,7 @@ class Brain:
         else:
             self.stuck = 0
         self.last_x = cx
-        if blocked and self.stuck > 2:
+        if blocked and self.stuck > (0 if adv else 2):
             it['jump'] = True
             it['jump_held'] = True
         if blocked and self.stuck > 22:
@@ -265,7 +362,7 @@ class Brain:
             d = abs(lx - cx) + (0 if up else 0)
             if d < bd and d < 220:
                 best, bd = lx, d
-        if best is None:
+        if best is None or self.prog_t > CLK.sec(6):
             self.drop_ok = not up
             return False
         if abs(best - cx) > 3.5:
@@ -609,6 +706,16 @@ class Brain:
                 it['mv'] = face
                 it['jump'] = True
 
+    def rescue(self, f, pl, idx):
+        cx, cy = f.center()
+        px, py = pl.center()
+        f.teleport(px - pl.face * (5 + idx * 3), py)
+        self.prog_d = None
+        self.prog_t = 0
+        self.detour = 0
+        self.stuck = 0
+        f.game.fx.dust(px, py, (170, 170, 170), 6, 0, 0.8)
+
     def do_ally(self, f):
         it = f.intent
         game = f.game
@@ -621,7 +728,10 @@ class Brain:
         else:
             px, py, gap = cx, cy, 0
         tgt = self.target
-        if tgt is not None and not tgt.dead and (f.w['kind'] in ('gun', 'melee') or f.armless) and gap < 60 and abs(py - cy) < 20:
+        weak = f.hp < f.hp_max * 0.3
+        reach = 30 if weak else 95
+        if tgt is not None and not tgt.dead and (f.w['kind'] in ('gun', 'melee') or f.armless) and gap < reach and abs(py - cy) < 25:
+            self.prog_t = 0
             self.do_soldier(f)
             return
         slot = f.inv.get(f.cur)
@@ -633,24 +743,36 @@ class Brain:
         if f.climbing:
             self.vnav(f, px, py)
             return
-        if abs(py - cy) > 7 and self.vnav(f, px, py):
+        idx = sum(1 for o in game.fighters if o.team == 0 and o is not pl and not o.dead and id(o) < id(f))
+        dist = abs(px - cx) + 1.5 * abs(py - cy)
+        if self.prog_d is None or dist < self.prog_d - 3 or dist < 12:
+            self.prog_d = dist
+            self.prog_t = 0
+        else:
+            self.prog_t += 1
+        if self.prog_t > CLK.sec(12) and f.view_gap() > 6 or self.prog_t > CLK.sec(25):
+            self.rescue(f, pl, idx)
+            return
+        dy = py - cy
+        if abs(dy) > 7 and self.vnav(f, px, py):
             it['boost'] = 1.3
             return
+        adv = f.adv_moves()
         if self.detour > 0:
             self.detour -= 1
             it['mv'] = self.dir
             it['boost'] = 1.3
+            self.drop_ok = dy < -6
             self.hop(f)
             if f.grounded and random.random() < 0.06:
                 it['jump'] = True
                 it['jump_held'] = True
             return
-        idx = sum(1 for o in game.fighters if o.team == 0 and o is not pl and not o.dead and id(o) < id(f))
         want = px - pl.face * (7 + idx * 5)
         far = abs(cx - want)
         it['boost'] = 1.0 if far < 14 else 1.25 if far < 45 else 1.5
         goal = want
-        if py > cy + 6 and f.grounded:
+        if dy > 6 and f.grounded and self.prog_t <= CLK.sec(6):
             lx = self.find_ladder(f, cx, cy, py)
             if lx is not None:
                 goal = lx
@@ -658,12 +780,25 @@ class Brain:
                     it['jump_held'] = True
                     return
                 far = abs(lx - cx)
+        level_ok = abs(dy) <= 6
+        if goal == want and not level_ok:
+            goal = px
         if abs(cx - goal) > (5 if goal == want else 1.0):
             it['mv'] = 1 if goal > cx else -1
+            self.drop_ok = dy < -6
             self.hop(f)
-            if self.stuck > 24:
+            if adv and f.grounded and dy > 6 and self.prog_t > CLK.sec(1.5):
+                self.best_jump(f, px, py)
+            if self.stuck > 24 or (dy >= -6 and self.prog_t > CLK.sec(6) and self.prog_t % CLK.sec(6) == 1):
                 self.dir = -it['mv']
                 self.detour = CLK.sec(1.1)
                 self.stuck = 0
-        elif py > cy + 6 and f.grounded and random.random() < 0.05:
-            it['jump'] = True
+        elif dy > 6 and f.grounded:
+            if adv and self.best_jump(f, px, py):
+                return
+            if random.random() < 0.05:
+                it['jump'] = True
+        elif dy < -6 and f.grounded:
+            it['mv'] = 1 if px > cx else -1
+            self.drop_ok = True
+            self.hop(f)

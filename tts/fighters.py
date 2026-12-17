@@ -800,7 +800,7 @@ class Fighter:
             self.ledge_step(stunned)
             return
         # jump buffer: a press just before landing (or just before the coyote window opens) is remembered
-        if self.ai is None:
+        if self.adv_moves():
             if it['jump'] and not stunned:
                 self.jump_buf = CLK.sec(JUMP_BUFFER_S)
             elif self.jump_buf > 0:
@@ -891,7 +891,7 @@ class Fighter:
                     self.game.sfx.play('jump', 0.4, at=self.center())
             if mv and (it['jump_held'] or self.vy_est > CLK.v(0.05)) and self.air_t > 2 and not stunned:
                 self.try_ledge(mv)
-            if not jumped and self.ledge is None and self.ai is None and it['jump'] and not stunned and self.air_t > 2 \
+            if not jumped and self.ledge is None and self.adv_moves() and it['jump'] and not stunned and self.air_t > 2 \
                     and not self.cut and self.wj_cd < self.game.tick:
                 side = self.wall_side(mv or self.face)
                 if side:
@@ -908,6 +908,9 @@ class Fighter:
             self.move_dir = 1 if dx > 0 else -1
         elif mv and self.gnd_t <= 4:
             self.move_dir = mv
+
+    def adv_moves(self):
+        return self.ai is None or cfg['gameplay']['difficulty'] > 0
 
     def wall_side(self, pref):
         if not self.box_on:

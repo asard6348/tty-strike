@@ -19,11 +19,11 @@ DEFAULTS = {
     'version': 3,
     'player': {'name': 'Operative'},
     'graphics': {
-        'theme': 'ice', 'fps': 30, 'particles': 2, 'blood': 3, 'debris': 2, 'ground': 1, 'color': 0, 'charset': 0,
-        'lighting': True, 'parallax': True, 'shake': True, 'tracers': True, 'trails': True,
+        'theme': 'ice', 'fps': 30, 'particles': 2, 'blood': 1, 'debris': 0, 'ground': 2, 'color': 0, 'charset': 0,
+        'lighting': False, 'parallax': True, 'shake': True, 'tracers': True, 'trails': True,
         'damage_numbers': True, 'hud_minimal': False, 'crosshair': True,
     },
-    'audio': {'master': 0.8, 'sfx': 1.0, 'music': 0.6},
+    'audio': {'master': 0.8, 'sfx': 1.0, 'music': 0.7},
     'controls': {
         'left': ['a'], 'right': ['d'], 'jump': ['w', 'space'], 'crouch': ['s'],
         'attack': ['f'], 'kick': ['c'], 'parry': ['l'], 'reload': ['r'],
