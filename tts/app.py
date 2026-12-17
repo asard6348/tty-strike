@@ -62,6 +62,9 @@ class Loading:
 
 
 # ---------------------------------------------------------------- APPLICATION
+MAX_CATCH_UP = 4
+
+
 class App:
     def __init__(self, session, scene, world):
         self.session = session
@@ -251,6 +254,19 @@ class App:
         scr = self.screen
         if scr is None:
             return
+        if getattr(self.world, 'substep', False):
+            if scr is self.game:
+                held = (self.pressed, self.events, self.clicked)
+                self.pressed, self.events, self.clicked = set(), [], {}
+                try:
+                    scr.update()
+                except Exception:
+                    self.fail()
+                self.pressed, self.events, self.clicked = held
+            return
+        g = self.game
+        live = scr is g and not g.paused and g.menu is None and g.mp is None
+        self.world.catchup = MAX_CATCH_UP if live else 0
         dims = (self.scene.dimx, self.scene.dimy)
         if dims != self._dims:
             self._dims = dims
