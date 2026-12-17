@@ -146,6 +146,7 @@ class Fighter:
         self.stun_t = 0
         self.rag_t = 0
         self.ko_t = 0
+        self.crawl_t = 0
         self.rag_wait = 0
         self.dead_t = 0
         self.invuln = 0
@@ -1882,7 +1883,10 @@ class Fighter:
         self.rag_wait += 1
         self.aim_phi = math.atan2(2.0 * (self.intent['aim'][1] - self.center()[1]), self.intent['aim'][0] - self.center()[0])
         self.ko_t = max(0, self.ko_t - 1)
-        if self.game.is_human(self) and self.ko_t == 0 and self.severed & set(LEG_PARTS):
+        legless = bool(self.severed & set(LEG_PARTS))
+        if legless and self.ko_t == 0 and self.stun_t <= 0:
+            self.crawl()
+        if (self.game.is_human(self) or self.adv_moves()) and self.ko_t == 0 and legless:
             self.downed_combat()
         else:
             self.ragdoll_hands()
@@ -1896,6 +1900,23 @@ class Fighter:
                     self.rag_t = 1
                     return
                 self.stand_up()
+
+    def crawl(self):
+        it = self.intent
+        mv = it['mv']
+        if not mv or self.fig is None or not self.fig.grounded:
+            self.crawl_t = 0
+            return
+        self.crawl_t += 1
+        pulse = 0.35 + 0.65 * max(0.0, math.sin(self.crawl_t * 0.28 * 30.0 / CLK.fps))
+        sp = CLK.v(WALK_SPEED * 0.3 * self.spec['speed'] * it.get('boost', 1.0) * pulse)
+        for n in ('torso', 'head', 'larm', 'rarm', 'lforearm', 'rforearm'):
+            q = self.fig.parts.get(n)
+            ph = getattr(q, 'physics', None)
+            if ph is None or n in self.severed or not ph.dynamic:
+                continue
+            ph.xvel += (mv * sp * ph.mass - ph.xvel) * 0.3
+        self.face = mv
 
     def ragdoll_hands(self):
         rot = {n: self.fig.parts[n].transform.rotation for n in ARM_PARTS['l'] + ARM_PARTS['r'] if n in self.fig.parts and n not in self.severed}
