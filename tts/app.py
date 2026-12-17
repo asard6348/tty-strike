@@ -62,7 +62,7 @@ class Loading:
 
 
 # ---------------------------------------------------------------- APPLICATION
-MAX_CATCH_UP = 4
+MAX_CATCH_UP = 8
 
 
 class App:
