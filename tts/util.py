@@ -1,3 +1,4 @@
+import gc
 import math
 import random
 import re
@@ -25,6 +26,14 @@ class Clock:
 
 
 CLK = Clock(30)
+
+
+def tune_gc():
+    gc.unfreeze()
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(50000, 20, 100)
+
 
 # ---------------------------------------------------------------- MATH
 ASPECT = 0.5

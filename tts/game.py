@@ -14,7 +14,7 @@ from .gen import generate, H, START_GAP, SCALE
 from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
 from .netplay import MPHost
-from .util import CLK, PX, clamp, rnd, rgb, mix, fmt_time, lerp
+from .util import CLK, tune_gc, PX, clamp, rnd, rgb, mix, fmt_time, lerp
 from .world import World
 
 # ---------------------------------------------------------------- CONSTANTS
@@ -142,6 +142,7 @@ class Game:
         if self.mp is not None:
             self.mp.on_level()
         self.activate_pending(force=True)
+        tune_gc()
         self.calm = CLK.sec(2.0)
         self.part_map = {}
         if not self.hud_built:
@@ -204,7 +205,7 @@ class Game:
             if force and dist > 200:
                 keep.append(sp)
                 continue
-            if dist < rad and count < 4:
+            if dist < rad and count < (4 if force else 1):
                 count += 1
                 kind = sp['kind']
                 if 'snap' in sp:
@@ -221,7 +222,10 @@ class Game:
     def deactivate_far(self):
         xs = self.human_xs() or [self.player.center()[0]]
         rad = (self.scene.dimx * 0.6 + 45) * 1.35
+        removed = 0
         for f in list(self.fighters):
+            if removed >= 2:
+                break
             if self.is_human(f) or f.team == 0 and f.mode == 'follow':
                 continue
             if f.dead:
@@ -233,6 +237,7 @@ class Game:
                 self.pending.append(dict(kind=f.kind, x=fx, row=0, snap=snap))
                 f.destroy()
                 self.fighters.remove(f)
+                removed += 1
 
     # ------------------------------------------------------------ EVENTS
     def hostile_count(self):
@@ -532,9 +537,9 @@ class Game:
         self.combat.update()
         self.world.update()
         self.fx.update()
-        if self.tick % 12 == 0:
+        if self.tick % 3 == 0:
             self.activate_pending()
-        if self.tick % 60 == 0:
+        if self.tick % 30 == 0:
             self.deactivate_far()
         self.update_gibs()
         if self.tick % 10 == 0:
