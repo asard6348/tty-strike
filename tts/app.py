@@ -62,7 +62,7 @@ class Loading:
 
 
 # ---------------------------------------------------------------- APPLICATION
-MAX_CATCH_UP = 8
+CATCH_UP_SECONDS = 2.0
 
 
 class App:
@@ -266,7 +266,7 @@ class App:
             return
         g = self.game
         live = scr is g and not g.paused and g.menu is None and g.mp is None
-        self.world.catchup = MAX_CATCH_UP if live else 0
+        self.world.catchup = int(self.scene.framerate * CATCH_UP_SECONDS) if live else 0
         dims = (self.scene.dimx, self.scene.dimy)
         if dims != self._dims:
             self._dims = dims
