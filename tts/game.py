@@ -50,6 +50,7 @@ class Game:
         self.menu = None
         self.menu_kind = None
         self.paused = False
+        self.blurred = False
         self.autosave_t = CLK.sec(45)
         self.over = None
         self.over_t = 0
@@ -461,6 +462,15 @@ class Game:
             t.x = min(max(t.x, lo), hi)
             f.box.physics.xvel = 0
 
+    def focus_lost(self):
+        inp = self.session.inp
+        if inp is None or getattr(self.session, '_debug', None) is not None:
+            return False
+        lost = not getattr(inp, 'focused', True)
+        edge = lost and not self.blurred
+        self.blurred = lost
+        return edge
+
     def update(self):
         if self.closed:
             return
@@ -470,6 +480,10 @@ class Game:
             return
         if self.mp is not None:
             self.mp.pull()
+        if self.focus_lost() and self.menu is None and self.over is None:
+            self.open_pause()
+            self.finish_frame()
+            return
         self.wheel_swap = False
         self.mouse_clicked = app.clicked.get(0, False)
         self.mid_clicked = app.clicked.get(1, False)
