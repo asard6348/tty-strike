@@ -1,6 +1,12 @@
 import math
 import random
 
+try:
+    from ttyengine import stateless
+except ImportError:
+    def stateless(fn):
+        return fn
+
 from .config import cfg
 from .data import FIGHTERS, WEAPONS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
 from . import anim
@@ -280,6 +286,7 @@ class Fighter:
         self.fig.pose({k: v for k, v in pose.items() if k not in sev})
         self.snap_limbs()
 
+    @stateless
     def ghost(self, partner):
         if getattr(partner, 'tk', None) in ('gib', 'item'):
             return not self.dead
