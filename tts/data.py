@@ -158,7 +158,7 @@ CREDITS = [
     ('Version', __version__),
     ('Design and code', 'asard6348'),
     ('Engine', 'TTY Engine by asard6348'),
-    ('Language', 'Python'),
+    ('Language', 'Python (+ Rust)'),
     ('Sound', 'Synthesised live from sound.melody'),
     ('Music', 'Your tracks from the music/ folder'),
     ('Thanks', 'for playing'),
