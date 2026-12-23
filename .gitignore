@@ -5,8 +5,6 @@ dist/
 *.egg-info/
 .venv/
 venv/
-music/*
-!music/README.txt
 saves/*
 config.json
 crash.log

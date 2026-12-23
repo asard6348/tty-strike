@@ -11,6 +11,7 @@
 - With perma-death off, quitting on the death screen no longer gives back your position and gear.
 - A clear message explains how to fix a missing or outdated TTY Engine.
 - Ready-to-run downloads for Windows, Linux and macOS.
+- The executables include the music and create an editable `music/` folder next to themselves on first start.
 - Allies left far behind no longer teleport to you: they fight on their own and look for a way back.
 - Every surviving marine comes with you to the next sector; rescued civilians come only if they are not left behind.
 - Pickups can no longer be taken through walls.

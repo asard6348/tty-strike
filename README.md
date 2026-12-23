@@ -148,7 +148,8 @@ cellular simulation: Python cannot afford that at terminal frame rates.
 
 ## Music
 
-Drop files into `music/` (see `music/README.txt`). Sound effects are synthesised at runtime from `sound.melody` layers.
+Drop files into `music/` (see `music/README.txt`). The executables create this folder with the bundled tracks on
+first start; after that it is yours to edit, and deleting it restores the bundled tracks on the next start. Sound effects are synthesised at runtime from `sound.melody` layers.
 
 ## Files
 

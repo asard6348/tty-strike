@@ -1,3 +1,6 @@
+import os
+import shutil
+import sys
 import random
 import threading
 import time
@@ -186,6 +189,19 @@ AUDIO_EXT = ('.wav', '.mp3', '.ogg', '.flac', '.m4a', '.opus', '.aac')
 CATEGORIES = ('menu', 'game', 'combat', 'sandbox', 'gameover', 'victory')
 
 
+def unpack_music():
+    bundle = getattr(sys, '_MEIPASS', None)
+    if bundle is None or MUSIC_DIR.exists():
+        return
+    part = MUSIC_DIR.with_name('music.part')
+    try:
+        shutil.rmtree(part, ignore_errors=True)
+        shutil.copytree(os.path.join(bundle, 'music'), part)
+        part.rename(MUSIC_DIR)
+    except OSError:
+        shutil.rmtree(part, ignore_errors=True)
+
+
 class Music:
     def __init__(self, session):
         self.mixer = getattr(session, 'sound', None)
@@ -200,6 +216,7 @@ class Music:
     def scan(self):
         self.files = {c: [] for c in CATEGORIES}
         self.files['misc'] = []
+        unpack_music()
         try:
             MUSIC_DIR.mkdir(parents=True, exist_ok=True)
             names = sorted(p for p in MUSIC_DIR.iterdir() if p.suffix.lower() in AUDIO_EXT)
