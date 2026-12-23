@@ -358,7 +358,9 @@ class Fighter:
 
     def parts_active(self, on):
         """on: ragdoll parts (collide, fall). off: weightless ghosts that only follow the hitbox"""
-        for p in self.fig.parts.values():
+        for n, p in self.fig.parts.items():
+            if n in self.severed:
+                continue
             ph = p.physics
             ph.phantom = not on
             ph.gravity = None if on else (0, 0)
@@ -1665,7 +1667,7 @@ class Fighter:
         if name in left and not left[name] and self.px_max.get(name) and name not in ('head', 'torso'):
             self.sever(name, dx, dy, force)
 
-    def sever(self, name, dx, dy, force):
+    def sever(self, name, dx, dy, force, restore=False):
         game = self.game
         fx = game.fx
         col = self.spec['blood']
@@ -1707,6 +1709,9 @@ class Fighter:
                 p.physics.xvel += dx * CLK.v(0.4) * p.physics.mass
                 p.physics.yvel += CLK.v(0.35) * p.physics.mass
                 p.physics.avel += rnd(-40, 40) * p.physics.mass * 0.2
+        if restore:
+            self.refresh_gun()
+            return
         cx, cy = self.fig.parts[name].transform.center() if name in self.fig.parts else self.center()
         fx.gore(cx, cy, col, 9, dx * 0.5, 0.4)
         game.sfx.play('limb', 0.9, at=(cx, cy))
@@ -2138,6 +2143,9 @@ class Fighter:
                     inv=self.inv, cur=self.cur, severed=sorted(self.severed))
 
     def apply_snapshot(self, d):
+        for n in d.get('severed', []):
+            if n in self.fig.parts and n not in self.severed:
+                self.sever(n, 0, 0, 0, restore=True)
         self.hp = d.get('hp', self.hp)
         self.armor = d.get('armor', 0)
         self.blood = d.get('blood', 100)
@@ -2146,9 +2154,6 @@ class Fighter:
             self.inv = d['inv']
             self.cur = d.get('cur', 'melee')
             self.refresh_gun()
-        for n in d.get('severed', []):
-            if n in self.fig.parts and n not in self.severed:
-                self.sever(n, 0, 0, 0)
 
 
 # ---------------------------------------------------------------- MACHINES

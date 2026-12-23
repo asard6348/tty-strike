@@ -13,7 +13,6 @@ CW = 36
 MAX_DEBRIS = (20, 45, 90)
 SOFT_PROPS = ('lamp', 'antenna', 'sign')
 GHOST_RANGE = 40
-HEAVY_DEBRIS = 30
 MAX_SPEED = 4.0
 MAX_SPIN = 4.0
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
@@ -673,7 +672,7 @@ class World:
         did = False
         for o in self.objs_in(x - reach, x + reach, y - reach, y + reach):
             tk = getattr(o, 'tk', None)
-            if tk == 'solid':
+            if tk in ('solid', 'debris'):
                 tough = MATERIALS[o.mat]['tough']
                 if tough <= 0:
                     continue
@@ -711,7 +710,7 @@ class World:
             changed = False
             for r, plist in groups.items():
                 changed = o.transform.cutpoints(plist, max(1, r)) or changed
-            if changed and o.mat != 'bed':
+            if changed and o.mat != 'bed' and o.tk == 'solid' and not o.transform.rotation and int(round(o.transform.x)) % PX == 0:
                 self.fix_pairs(o)
             if changed:
                 self.mark_ladders(min(p_[0] for p_ in pts) - 8, max(p_[0] for p_ in pts) + 8, min(p_[1] for p_ in pts) - 8, max(p_[1] for p_ in pts) + 8)
@@ -752,8 +751,15 @@ class World:
 
     def on_split(self, parts, parent):
         mat = getattr(parent, 'mat', 'rock')
+        loose = getattr(parent, 'tk', None) == 'debris'
+        vx = vy = 0.0
+        if loose and getattr(parent, 'physics', None) is not None:
+            vx, vy = parent.physics.xvel / parent.physics.mass, parent.physics.yvel / parent.physics.mass
         if parent in self.terrain:
             self.terrain.remove(parent)
+        if parent in self.debris:
+            self.debris.remove(parent)
+        self.awake.pop(parent, None)
         bb = None
         for p in parts:
             if getattr(p, 'transform', None) is None:
@@ -765,6 +771,12 @@ class World:
                 self.game.fx.dust(t.x + 1, t.y - 1, self.color(MATERIALS[mat]['color']), 2)
                 p.discard()
                 continue
+            if loose:
+                self.make_debris(p)
+                p.physics.xvel, p.physics.yvel = vx * p.physics.mass, vy * p.physics.mass
+                continue
+            if mat == 'strut':
+                p.physics.solid = False
             self.terrain.append(p)
             e = p.physics.bounds()
             if e:
@@ -882,8 +894,7 @@ class World:
             self.terrain.remove(o)
         o.physics.dynamic = True
         o.physics.bounciness = 0.12
-        if o.physics.mass > HEAVY_DEBRIS:
-            o.physics.adrag = 0.0
+        o.physics.solid = True
         self.debris.append(o)
         self.awake[o] = 0
         self.ghost_fighters(o)
@@ -1054,6 +1065,8 @@ class World:
                         o.physics.solid = False
                     if getattr(o, 'tk', None) == 'debris':
                         o.tk, o.anchored = 'solid', True
+                        if o.mat == 'strut':
+                            p.solid = False
                         if o in self.debris:
                             self.debris.remove(o)
                         self.terrain.append(o)

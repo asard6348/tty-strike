@@ -140,6 +140,10 @@ class Game:
                 s = dict(snap)
                 s['x'], s['y'] = sx - START_GAP * (i + 1), -sy + 3
                 self.spawn_from_snapshot(s, immediate=True)
+        if carry is not None and self.mode == 'play':
+            missing = gp['allies'] - sum(s['kind'] == 'marine' for s in carry)
+            for i in range(len(carry), len(carry) + missing):
+                self.spawn('marine', sx - START_GAP * (i + 1), -sy + 3, team=0, mode='follow')
         if self.mp is not None:
             self.mp.on_level()
         self.activate_pending(force=True)
@@ -794,6 +798,7 @@ class Game:
             if abs(f.center()[0] - cx) < 60 * SCALE:
                 s = f.snapshot()
                 s['rescued'] = f.rescued
+                s['blood'], s['bleed'] = 100, 0
                 carry.append(s)
         host = self.player
         if host is not None and not host.dead:
@@ -821,8 +826,14 @@ class Game:
         st['best_score'] = max(st.get('best_score', 0), self.score)
         st['best_depth'] = max(st.get('best_depth', 0), self.depth)
         st['playtime'] += self.run['time']
-        if self.mode == 'play' and cfg['gameplay']['permadeath'] and self.slot is not None:
-            delete_slot(self.slot, 'run')
+        if self.mode == 'play' and self.slot is not None:
+            if cfg['gameplay']['permadeath']:
+                delete_slot(self.slot, 'run')
+            elif self.mp is None:
+                data = self.snapshot()
+                sx, sy = self.level.start
+                data['player'] = dict(x=sx, y=-sy + 3)
+                save_slot(self.slot, data, 'run')
         cfg.save()
 
     def update_over(self):
