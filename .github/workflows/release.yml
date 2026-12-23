@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [pyproject.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(python3 -c "from tts import __version__; print(__version__)")
+          if [ "$version" = "0+unknown" ]; then
+            echo "::error::No version found in pyproject.toml"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::v$VERSION is already released"
+            exit 0
+          fi
+          python3 -m compileall -q tts tty_strike.py
+          git archive --format=zip --prefix="tty-strike-$VERSION/" -o "tty-strike-$VERSION.zip" HEAD
+          gh release create "v$VERSION" "tty-strike-$VERSION.zip" --target "$GITHUB_SHA" --title "TTY Strike $VERSION" --generate-notes

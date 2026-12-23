@@ -2,14 +2,23 @@
 
 A roguelite terminal shooter with fully destructible, procedurally generated worlds, built on [TTY Engine](https://github.com/asard6348/tty-engine).
 
-## Run
+## Installation
+
+1. Install [Python](https://www.python.org/downloads/) 3.9 or newer and [Git](https://git-scm.com) (pip uses it to
+   fetch TTY Engine).
+2. Download the source zip from the [latest release](https://github.com/asard6348/tty-strike/releases/latest) and
+   unpack it.
+3. Open a terminal in the unpacked folder and run:
 
 ```
-pip install -r requirements.txt
+python -m pip install --upgrade -r requirements.txt
 python tty_strike.py
 ```
 
-Needs Python 3.9+, a terminal with mouse reporting and a font that has block and box-drawing glyphs
+If `python` is not found, use `py` on Windows or `python3` on macOS and Linux. To update, download the newer release
+and copy `saves/`, `config.json` and any music you added from the old folder.
+
+The game needs Python 3.9+, a terminal with mouse reporting and a font that has block and box-drawing glyphs
 (Windows Terminal, iTerm2, kitty, WezTerm, Alacritty, GNOME Terminal all work). 120x36 or larger is recommended;
 it runs down to 80x24. Set `TTS_DEBUG=1` to see FPS and player coordinates in the top bar.
 

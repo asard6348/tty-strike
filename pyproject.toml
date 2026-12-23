@@ -1,0 +1,6 @@
+[project]
+name = "tty-strike"
+version = "0.1.0"
+description = "A roguelite terminal shooter with fully destructible, procedurally generated worlds"
+readme = "README.md"
+requires-python = ">=3.9"
