@@ -717,12 +717,13 @@ class Fighter:
             return
         game = self.game
         if self.sleeping:
-            if game.tick % 6 == 0 and (self.view_gap() < 0 or game.tick - self.last_hit_t < 30 or (self.ai and self.ai.target)):
+            if game.tick % 6 == 0 and (self.view_gap() < 0 or game.tick - self.last_hit_t < 30 or (self.ai and self.ai.target) or self.team == 1 and game.near_ally(self)):
                 self.sleeping = False
                 self.set_dynamic(True)
             return
         if self.ai is not None and game.tick % 20 == 0 and self.team != 0 and self.ai.target is None and self.grounded \
-                and self.rag_t == 0 and self.view_gap() > 16 and game.tick - self.last_hit_t > 90 and not self.fig.ragdolled:
+                and self.rag_t == 0 and self.view_gap() > 16 and game.tick - self.last_hit_t > 90 and not self.fig.ragdolled \
+                and not (self.team == 1 and game.near_ally(self)):
             self.sleeping = True
             self.set_dynamic(False)
             return

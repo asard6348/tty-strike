@@ -2,7 +2,7 @@ import math
 import random
 
 from .config import cfg
-from .data import WEAPONS
+from .data import WEAPONS, FIGHTERS
 from .util import CLK, rnd, clamp, bresenham
 
 # ---------------------------------------------------------------- HELPERS
@@ -76,6 +76,9 @@ class Brain:
         self.crouch_t = 0
         self.lever_t = 0
         self.last_hp = None
+        self.apart = False
+        self.hunt_t = 0
+        self.hunt_cd = 0
 
     # ------------------------------------------------------------ TARGETING
     def scan(self, f):
@@ -706,15 +709,45 @@ class Brain:
                 it['mv'] = face
                 it['jump'] = True
 
-    def rescue(self, f, pl, idx):
-        cx, cy = f.center()
-        px, py = pl.center()
-        f.teleport(px - pl.face * (5 + idx * 3), py)
+    def part_ways(self, f, detour=False):
+        self.apart = True
         self.prog_d = None
         self.prog_t = 0
-        self.detour = 0
         self.stuck = 0
-        f.game.fx.dust(px, py, (170, 170, 170), 6, 0, 0.8)
+        if detour:
+            self.dir = -self.dir
+            self.detour = CLK.sec(rnd(2.0, 4.0))
+
+    def find_prey(self, f, reach=220):
+        game = f.game
+        cx, cy = f.center()
+        spots = [o.center() for o in game.fighters if not o.dead and o.team == 1 and getattr(o.root, 'transform', None) is not None]
+        spots += [(s['x'], cy) for s in game.pending if s['kind'] in FIGHTERS and FIGHTERS[s['kind']]['team'] == 1]
+        spots = [p for p in spots if abs(p[0] - cx) < reach]
+        return min(spots, key=lambda p: abs(p[0] - cx) + 1.5 * abs(p[1] - cy), default=None)
+
+    def hunt(self, f):
+        if self.detour > 0:
+            return False
+        if self.hunt_cd > 0:
+            self.hunt_cd -= 1
+            return False
+        prey = self.find_prey(f)
+        if prey is None:
+            return False
+        self.hunt_t += 1
+        if self.hunt_t > CLK.sec(15):
+            self.hunt_t = 0
+            self.hunt_cd = CLK.sec(20)
+            return False
+        tx, ty = prey
+        f.intent['boost'] = 1.25
+        f.intent['aim'] = (f.center()[0] + f.face * 14, f.center()[1] + 1)
+        if not self.lever_route(f, tx, ty):
+            self.goto(f, tx, ty, 8)
+        self.prog_d = None
+        self.prog_t = 0
+        return True
 
     def do_ally(self, f):
         it = f.intent
@@ -730,8 +763,17 @@ class Brain:
         tgt = self.target
         weak = f.hp < f.hp_max * 0.3
         reach = 30 if weak else 95
-        if tgt is not None and not tgt.dead and (f.w['kind'] in ('gun', 'melee') or f.armless) and gap < reach and abs(py - cy) < 25:
+        if have:
+            if not self.apart and f.view_gap() > 40:
+                self.part_ways(f)
+            elif self.apart and f.view_gap() < 0 and abs(py - cy) < 25:
+                self.apart = False
+                self.prog_d = None
+                self.prog_t = 0
+        near = self.apart or gap < reach and abs(py - cy) < 25
+        if tgt is not None and not tgt.dead and (f.w['kind'] in ('gun', 'melee') or f.armless) and near:
             self.prog_t = 0
+            self.hunt_t = 0
             self.do_soldier(f)
             return
         slot = f.inv.get(f.cur)
@@ -743,6 +785,8 @@ class Brain:
         if f.climbing:
             self.vnav(f, px, py)
             return
+        if self.apart and not weak and self.hunt(f):
+            return
         idx = sum(1 for o in game.fighters if o.team == 0 and o is not pl and not o.dead and id(o) < id(f))
         dist = abs(px - cx) + 1.5 * abs(py - cy)
         if self.prog_d is None or dist < self.prog_d - 3 or dist < 12:
@@ -751,8 +795,7 @@ class Brain:
         else:
             self.prog_t += 1
         if self.prog_t > CLK.sec(12) and f.view_gap() > 6 or self.prog_t > CLK.sec(25):
-            self.rescue(f, pl, idx)
-            return
+            self.part_ways(f, detour=True)
         dy = py - cy
         if abs(dy) > 7 and self.vnav(f, px, py):
             it['boost'] = 1.3

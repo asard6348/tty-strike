@@ -200,8 +200,15 @@ class Game:
         return f
 
     # ------------------------------------------------------------ STREAMING
+    def ally_xs(self):
+        return [f.center()[0] for f in self.fighters if f.team == 0 and not f.dead and not self.is_human(f)]
+
+    def near_ally(self, f, reach=70):
+        x = f.center()[0]
+        return any(abs(x - ax) < reach for ax in self.ally_xs())
+
     def activate_pending(self, force=False):
-        xs = self.human_xs() or [0]
+        xs = (self.human_xs() or [0]) + self.ally_xs()
         rad = self.scene.dimx * 0.6 + 45
         keep = []
         count = 0
@@ -225,7 +232,7 @@ class Game:
         self.pending = keep
 
     def deactivate_far(self):
-        xs = self.human_xs() or [self.player.center()[0]]
+        xs = (self.human_xs() or [self.player.center()[0]]) + self.ally_xs()
         rad = (self.scene.dimx * 0.6 + 45) * 1.35
         removed = 0
         for f in list(self.fighters):
@@ -676,7 +683,8 @@ class Game:
         if lv is not None:
             self.msg_hint = '[%s] %s door' % (cfg['controls']['use'][0].upper(), 'close' if lv['open'] else 'open')
         healed = pl.hp >= pl.hp_max - 1 and pl.bleed <= 0 and pl.blood >= 100
-        it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick)
+        it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick
+                                     or self.world.walled_off(cx, cy, *o.transform.center()))
         if it is None:
             return
         k = it.ik
@@ -795,7 +803,7 @@ class Game:
         for f in self.fighters:
             if self.is_human(f) or f.dead or f.team != 0:
                 continue
-            if abs(f.center()[0] - cx) < 60 * SCALE:
+            if not f.rescued or abs(f.center()[0] - cx) < 60 * SCALE:
                 s = f.snapshot()
                 s['rescued'] = f.rescued
                 s['blood'], s['bleed'] = 100, 0

@@ -6,7 +6,7 @@ from .config import cfg, THEMES
 from .data import MATERIALS, WEAPONS, LOOT_COMMON
 from .gen import H, Level, Grid, SCALE
 from . import term
-from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET
+from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET, bresenham
 
 # ---------------------------------------------------------------- CONSTANTS
 CW = 36
@@ -478,13 +478,21 @@ class World:
     def nearest_item(self, x, y, reach=5, skip=None):
         best, bd = None, 1e9
         for o in self.items:
-            if getattr(o, 'transform', None) is None or (skip is not None and skip(o)):
+            if getattr(o, 'transform', None) is None:
                 continue
             ox, oy = o.transform.center()
             d = math.hypot(max(0.0, abs(ox - x) - 2.0), max(0.0, abs(oy - y) - 6.0) * 1.5)
-            if d < reach and d < bd:
+            if d < reach and d < bd and (skip is None or not skip(o)):
                 best, bd = o, d
         return best
+
+    def walled_off(self, x0, y0, x1, y1):
+        pts = bresenham(int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1)))
+        for px, py in pts[1:-1]:
+            for o in self.scene._broad.near(px, px, py, py):
+                if getattr(o, 'tk', None) == 'solid' and o.physics.solid and not o.physics.phantom and (px, py) in o.physics.getpixels():
+                    return True
+        return False
 
     def item_color(self, o):
         if o.ik == 'weapon':
