@@ -15,3 +15,4 @@
 - Allies left far behind no longer teleport to you: they fight on their own and look for a way back.
 - Every surviving marine comes with you to the next sector; rescued civilians come only if they are not left behind.
 - Pickups can no longer be taken through walls.
+- The main menu footer uses the full screen width, so the stats are no longer cut off early.

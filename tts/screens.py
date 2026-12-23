@@ -196,8 +196,11 @@ class MainMenu:
         self.mx = (W // 2, 5)
 
     # ------------------------------------------------------------ BUTTONS
+    def room(self):
+        return self.scene.dimx - 6
+
     def say(self, o, text):
-        room = int(self.scene.dimx * 0.68) - 6
+        room = self.room()
         text = str(text).translate(ft._SUBS)
         if len(text) > room:
             text = text[:max(0, room - 3)] + '...'
@@ -223,8 +226,12 @@ class MainMenu:
         if not (s['kills'] or s['deaths'] or s['best_depth']):
             self.say(self.stats, 'Welcome, %s. Start a run to set your first record.' % name)
         else:
-            self.say(self.stats, '%s     Kills %d     Deaths %d     Best depth %d     Best score %d     Played %s' % (
-                name, s['kills'], s['deaths'], s['best_depth'], s['best_score'], fmt_time(s['playtime'])))
+            parts = [name, 'Kills %d' % s['kills'], 'Deaths %d' % s['deaths'], 'Best depth %d' % s['best_depth'],
+                     'Best score %d' % s['best_score'], 'Played %s' % fmt_time(s['playtime'])]
+            if len('  '.join(parts)) > self.room():
+                parts = [p.replace('Best depth', 'Depth').replace('Best score', 'Score').replace('Played', 'Time') for p in parts]
+            gap = next((n for n in (5, 3) if len((' ' * n).join(parts)) <= self.room()), 2)
+            self.say(self.stats, (' ' * gap).join(parts))
 
     # ------------------------------------------------------------ UPDATE
     def update(self):
