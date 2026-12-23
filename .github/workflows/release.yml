@@ -3,22 +3,27 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [pyproject.toml]
+    paths:
+      - pyproject.toml
+      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency: release
 
 jobs:
-  release:
+  version:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Read version
+      - name: Read version and release notes
         id: version
         run: |
           version=$(python3 -c "from tts import __version__; print(__version__)")
@@ -26,17 +31,105 @@ jobs:
             echo "::error::No version found in pyproject.toml"
             exit 1
           fi
+          python3 - <<'PY'
+          import re
+          import sys
+
+          bullets = []
+          inside = False
+          for line in open('CHANGELOG.md', encoding='utf-8').read().splitlines():
+              if re.match(r'##\s', line):
+                  if bullets:
+                      break
+                  inside = 'unreleased' not in line.lower()
+              elif inside and re.match(r'\s*[-*+]\s', line):
+                  bullets.append(line.rstrip())
+              elif inside and bullets and re.match(r'\s+\S', line):
+                  bullets.append(line.rstrip())
+          if not bullets:
+              sys.exit('CHANGELOG.md has no bullets in its latest version section')
+          open('release_notes.md', 'w', encoding='utf-8').write('# Changelog\n\n' + '\n'.join(bullets) + '\n')
+          PY
+          release=true
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            release=false
+            echo "::notice::v$version is already released"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: release_notes.md
+
+  build:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-latest
+            target: macos-arm64
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt "pyinstaller>=6,<7"
+
+      - name: Check that the engine's native core was built
+        run: python -c "import ttyengine._native"
+
+      - name: Compile
+        run: python -m PyInstaller --onefile --console --name tty-strike --collect-all ttyengine --copy-metadata ttyengine --add-data "pyproject.toml:." tty_strike.py
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir release
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp dist/tty-strike.exe "release/tty-strike-$VERSION-$TARGET.exe"
+          else
+            tar -czf "release/tty-strike-$VERSION-$TARGET.tar.gz" -C dist tty-strike
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: build-*
+          merge-multiple: true
+          path: release
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "::notice::v$VERSION is already released"
-            exit 0
-          fi
-          python3 -m compileall -q tts tty_strike.py
-          git archive --format=zip --prefix="tty-strike-$VERSION/" -o "tty-strike-$VERSION.zip" HEAD
-          gh release create "v$VERSION" "tty-strike-$VERSION.zip" --target "$GITHUB_SHA" --title "TTY Strike $VERSION" --generate-notes
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "TTY Strike $VERSION" --notes-file release_notes.md

@@ -4,21 +4,29 @@ A roguelite terminal shooter with fully destructible, procedurally generated wor
 
 ## Installation
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer and [Git](https://git-scm.com) (pip uses it to
-   fetch TTY Engine).
-2. Download the source zip from the [latest release](https://github.com/asard6348/tty-strike/releases/latest) and
-   unpack it.
-3. Open a terminal in the unpacked folder and run:
+Download the file for your system from the [latest release](https://github.com/asard6348/tty-strike/releases/latest).
+No Python is needed. Put it in its own folder, because saves, settings and `music/` live next to it.
+
+- **Windows:** run the `.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**.
+- **Linux:** `tar -xzf tty-strike-*-linux-x64.tar.gz`, then `./tty-strike`.
+- **macOS (Apple silicon):** `tar -xzf tty-strike-*-macos-arm64.tar.gz`, then
+  `xattr -d com.apple.quarantine tty-strike` if macOS blocks it, then `./tty-strike`.
+
+To update, replace the executable and keep the rest of the folder.
+
+### Run from source
+
+Install [Python](https://www.python.org/downloads/) 3.9 or newer and [Git](https://git-scm.com), download the source
+code from the release page, unpack it and run in that folder:
 
 ```
 python -m pip install --upgrade -r requirements.txt
 python tty_strike.py
 ```
 
-If `python` is not found, use `py` on Windows or `python3` on macOS and Linux. To update, download the newer release
-and copy `saves/`, `config.json` and any music you added from the old folder.
+If `python` is not found, use `py` on Windows or `python3` on macOS and Linux.
 
-The game needs Python 3.9+, a terminal with mouse reporting and a font that has block and box-drawing glyphs
+The game needs a terminal with mouse reporting and a font that has block and box-drawing glyphs
 (Windows Terminal, iTerm2, kitty, WezTerm, Alacritty, GNOME Terminal all work). 120x36 or larger is recommended;
 it runs down to 80x24. Set `TTS_DEBUG=1` to see FPS and player coordinates in the top bar.
 

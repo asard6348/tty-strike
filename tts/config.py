@@ -2,11 +2,12 @@ import copy
 import gzip
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 # ---------------------------------------------------------------- PATHS
-BASE = Path(__file__).resolve().parent.parent
+BASE = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE / 'config.json'
 SAVE_DIR = BASE / 'saves'
 MUSIC_DIR = BASE / 'music'
