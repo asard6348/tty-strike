@@ -8,9 +8,9 @@ Download the file for your system from the [latest release](https://github.com/a
 No Python is needed. Put it in its own folder, because saves, settings and `music/` live next to it.
 
 - **Windows:** run the `.exe`. If SmartScreen appears, choose **More info**, then **Run anyway**.
-- **Linux:** `tar -xzf tty-strike-*-linux-x64.tar.gz`, then `./tty-strike`.
-- **macOS (Apple silicon):** `tar -xzf tty-strike-*-macos-arm64.tar.gz`, then
-  `xattr -d com.apple.quarantine tty-strike` if macOS blocks it, then `./tty-strike`.
+- **Linux:** `chmod +x tty-strike-*-linux-x64`, then run it or double-click it to open it in a terminal.
+- **macOS (Apple silicon):** `chmod +x tty-strike-*-macos-arm64`, then
+  `xattr -d com.apple.quarantine tty-strike-*-macos-arm64` if macOS blocks it, then run it or double-click it.
 
 To update, replace the executable and keep the rest of the folder.
 

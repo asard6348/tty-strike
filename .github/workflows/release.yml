@@ -1,11 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - pyproject.toml
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -102,7 +97,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             cp dist/tty-strike.exe "release/tty-strike-$VERSION-$TARGET.exe"
           else
-            tar -czf "release/tty-strike-$VERSION-$TARGET.tar.gz" -C dist tty-strike
+            cp dist/tty-strike "release/tty-strike-$VERSION-$TARGET"
           fi
 
       - uses: actions/upload-artifact@v7
@@ -127,9 +122,13 @@ jobs:
           merge-multiple: true
           path: release
 
-      - name: Publish release
+      - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "TTY Strike $VERSION" --notes-file release_notes.md
+        run: |
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "v$VERSION" --yes
+          fi
+          gh release create "v$VERSION" release/* --draft --target "$GITHUB_SHA" --title "TTY Strike $VERSION" --notes-file release_notes.md
