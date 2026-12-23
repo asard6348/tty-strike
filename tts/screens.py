@@ -105,20 +105,21 @@ class MainMenu:
         self.btns = []
         ft.configure(Hh)
         names = [n for n, _ in self.BUTTONS]
-        low = 8
-        plans = [(m, ft.S) for m in ('stack', 'line')]
+        low = self.footer_rows() + 2
+        plain = [('TTY STRIKE', th['accent'])]
         chosen = None
-        for mode, font in plans:
-            lines = self.title_lines(mode)
-            if not lines:
-                continue
-            if max(ft.width(n, font) for n in names) + 12 > W * 0.5:
-                continue
-            if len(lines) + 1 + len(names) * (ft.height(font) + ft.gap(font) + 1) + low <= Hh:
-                chosen = (lines, font, mode)
+        for font, limit in ((ft.S, W * 0.5), (ft.S, W - 4)):
+            for mode in ('stack', 'line', 'plain'):
+                lines = plain if mode == 'plain' else self.title_lines(mode)
+                if not lines or max(ft.width(n, font) for n in names) + 12 > limit:
+                    continue
+                if len(lines) + 1 + len(names) * (ft.height(font) + ft.gap(font) + 1) + low <= Hh:
+                    chosen = (lines, font, mode)
+                    break
+            if chosen:
                 break
         if chosen is None:
-            chosen = (self.title_lines('line') or [('TTY STRIKE', th['accent'])], ft.M, 'line')
+            chosen = (plain, ft.PLAIN, 'plain')
         lines, self.btn_font, tmode = chosen
         self.title_o = [ui.add(r, 3, 1 + i, fg=c, z=60, shadow=tmode == 'line') for i, (r, c) in enumerate(lines)]
         self.title_h = len(lines) + 1
@@ -134,11 +135,12 @@ class MainMenu:
             self.btns.append(o)
             self.bx.append(float(o.sx))
         self.cur_y = None
-        self.foot_back = ui.add('\n'.join([' ' * W] * 6), 0, Hh - 6, z=46, bg=panel_color(), alpha=0.9)
+        self.foot_back = None
         self.hint = ui.add('', 3, Hh - 5, fg=(255, 255, 255), z=50)
         self.stats = ui.add('', 3, Hh - 4, fg=rgb(th['accent'], 0.95), z=50)
         self.keys = ui.add('', 3, Hh - 3, fg=tint('dim'), z=50)
         self.tip = ui.add('', 0, Hh - 2, fg=mix(th['alt'], (255, 255, 255), 0.35), z=50)
+        self.layout_footer()
         unit = '   *   '.join(random.sample(TIPS, len(TIPS))) + '   *   '
         unit = unit.translate(ft._SUBS)
         self.tip_str = unit * 2 + unit[:W]
@@ -183,7 +185,11 @@ class MainMenu:
         spec = dict(FIGHTERS['player'])
         spec['armor'] = rgb(self.theme['accent'], 0.8)
         gx = int(W * 0.72)
-        gy = Hh - 8
+        gy = Hh - self.footer_rows() - 2
+        self.ground = self.hero = self.fig = self.gun = self.ring = None
+        if gx - 13 < 8 + self.btn_w + 4 or gy < 16:
+            self.mx = (W // 2, 5)
+            return
         wx = (iround(sc.camx) + gx) // PX * PX
         wy = iround(sc.camy) - gy
         ground = sc.obj().create(px(ansi_fg(rgb(self.theme['alt'], 0.9)) + '█' * 19 + RESET + '\n' + ansi_fg(rgb(self.theme['alt'], 0.6)) + '█' * 19 + RESET), wx - 19 - (19 % PX) + 1 - 1, wy, dynamic=False, z=5)
@@ -192,19 +198,67 @@ class MainMenu:
         self.fig = self.hero.humanoid
         self.fig.parts['torso'].physics.dynamic = False
         self.gun = sc.obj().create(px('████'), wx, wy + 5, fg=(255, 240, 160), z=12)
-        self.ring = ui.add(px(' ████████████ \n█            █\n ████████████ '), gx - 13, Hh - 20, fg=rgb(self.theme['accent'], 0.9), z=2, alpha=0.35)
+        self.ring = ui.add(px(' ████████████ \n█            █\n ████████████ '), gx - 13, gy - 12, fg=rgb(self.theme['accent'], 0.9), z=2, alpha=0.35)
         self.mx = (W // 2, 5)
 
     # ------------------------------------------------------------ BUTTONS
     def room(self):
-        return self.scene.dimx - 6
+        return max(8, self.scene.dimx - 6)
 
-    def say(self, o, text):
+    def wrap_parts(self, parts, wide=5):
         room = self.room()
-        text = str(text).translate(ft._SUBS)
-        if len(text) > room:
-            text = text[:max(0, room - 3)] + '...'
-        self.ui.text(o, text)
+        for gap in (wide, 3, 2):
+            line = (' ' * gap).join(parts)
+            if len(line) <= room:
+                return [line]
+        lines = []
+        for part in parts:
+            if lines and len(lines[-1]) + 2 + len(part) <= room:
+                lines[-1] += '  ' + part
+            else:
+                lines.append(part[:room])
+        return lines
+
+    def hint_lines(self, text):
+        return ft.wrap(str(text).translate(ft._SUBS), self.room(), ft.PLAIN)
+
+    def key_parts(self):
+        return ['Up/Down choose', 'Enter select', 'Esc quit', 'Mouse: hover and click']
+
+    def stat_parts(self):
+        s = cfg['stats']
+        name = cfg['player']['name']
+        if not (s['kills'] or s['deaths'] or s['best_depth']):
+            return ['Welcome, %s.' % name, 'Start a run to set your first record.']
+        parts = [name, 'Kills %d' % s['kills'], 'Deaths %d' % s['deaths'], 'Best depth %d' % s['best_depth'],
+                 'Best score %d' % s['best_score'], 'Played %s' % fmt_time(s['playtime'])]
+        if len('  '.join(parts)) > self.room():
+            parts = [p.replace('Best depth', 'Depth').replace('Best score', 'Score').replace('Played', 'Time') for p in parts]
+        return parts
+
+    def footer_rows(self):
+        hint = max(len(self.hint_lines(d)) for _, d in self.BUTTONS)
+        return hint + len(self.wrap_parts(self.stat_parts())) + len(self.wrap_parts(self.key_parts())) + 3
+
+    def layout_footer(self):
+        W, Hh = self.scene.dimx, self.scene.dimy
+        rows = self.footer_rows()
+        counts = [o.transform.text.count('\n') + 1 for o in (self.hint, self.stats, self.keys)]
+        rows = max(rows, sum(counts) + 3)
+        if self.foot_back is None or self.foot_rows != rows:
+            if self.foot_back is not None:
+                self.ui.remove(self.foot_back)
+            self.foot_rows = rows
+            self.foot_back = self.ui.add('\n'.join([' ' * W] * rows), 0, Hh - rows, z=46, bg=panel_color(), alpha=0.9)
+        y = Hh - 2
+        for o, n in zip((self.keys, self.stats, self.hint), reversed(counts)):
+            y -= n
+            o.sy = y
+        self.ui.sync()
+
+    def say(self, o, lines):
+        self.ui.text(o, '\n'.join(str(line).translate(ft._SUBS) for line in lines))
+        self.layout_footer()
 
     def refresh_buttons(self):
         if not self.live or self.mode != 'main':
@@ -215,23 +269,13 @@ class MainMenu:
             sel = i == self.sel
             self.ui.text(o, '\n'.join(ft.rows(name, self.btn_font)))
             o.transform.fg = (255, 255, 255) if sel else readable(rgb(th['accent'], 0.8), th['sky'], 4.5)
-        self.say(self.hint, self.BUTTONS[self.sel][1])
-        self.say(self.keys, 'Up/Down choose     Enter select     Esc quit     Mouse: hover and click')
+        self.say(self.hint, self.hint_lines(self.BUTTONS[self.sel][1]))
+        self.say(self.keys, self.wrap_parts(self.key_parts()))
 
     def refresh_stats(self):
         if self.mode != 'main':
             return
-        s = cfg['stats']
-        name = cfg['player']['name']
-        if not (s['kills'] or s['deaths'] or s['best_depth']):
-            self.say(self.stats, 'Welcome, %s. Start a run to set your first record.' % name)
-        else:
-            parts = [name, 'Kills %d' % s['kills'], 'Deaths %d' % s['deaths'], 'Best depth %d' % s['best_depth'],
-                     'Best score %d' % s['best_score'], 'Played %s' % fmt_time(s['playtime'])]
-            if len('  '.join(parts)) > self.room():
-                parts = [p.replace('Best depth', 'Depth').replace('Best score', 'Score').replace('Played', 'Time') for p in parts]
-            gap = next((n for n in (5, 3) if len((' ' * n).join(parts)) <= self.room()), 2)
-            self.say(self.stats, (' ' * gap).join(parts))
+        self.say(self.stats, self.wrap_parts(self.stat_parts()))
 
     # ------------------------------------------------------------ UPDATE
     def update(self):
@@ -240,7 +284,7 @@ class MainMenu:
         self.t += 1
         if self.app.notice and self.mode == 'main':
             self.notice_t = getattr(self, 'notice_t', 0) + 1
-            self.say(self.hint, self.app.notice)
+            self.say(self.hint, self.hint_lines(self.app.notice))
             if self.notice_t > 360:
                 self.app.notice = ''
                 self.notice_t = 0
@@ -265,7 +309,8 @@ class MainMenu:
                 keep.append(e)
         self.embers = keep
         self.follow_cursor()
-        self.animate_hero()
+        if self.hero is not None:
+            self.animate_hero()
         if self.panel is not None:
             if abs(self.panel_x - self.panel_target) > 0.5:
                 self.panel_x += (self.panel_target - self.panel_x) * 0.35
@@ -293,7 +338,7 @@ class MainMenu:
         self.animate_buttons()
 
     def shift_foreground(self):
-        if getattr(self.ground, 'transform', None) is None:
+        if self.ground is None or getattr(self.ground, 'transform', None) is None:
             return
         ox = -int(round(FORE_DEPTH * self.cam[0] / PX)) * PX
         oy = -int(round(FORE_DEPTH * self.cam[1]))
@@ -798,9 +843,13 @@ class Credits:
         y = Hh
         for a, b in CREDITS:
             for txt, col, font, after in ((a.upper(), th['accent'], ft.S, 1), (b, tint('text'), ft.M if Hh >= 50 else ft.S, 0)):
-                o = self.ui.add(txt, max(0, (W - ft.width(txt, font)) // 2), y, fg=col, z=60, font=font, shadow=font != ft.S)
-                self.lines.append([o, float(y), ft.height(font), col, None])
-                y += ft.height(font) + after
+                if ft.width(txt, font) > W - 2:
+                    font = ft.S if ft.width(txt, ft.S) <= W - 2 else ft.PLAIN
+                for part in ft.wrap(txt, W - 2, ft.PLAIN) if font == ft.PLAIN else [txt]:
+                    o = self.ui.add(part, max(0, (W - ft.width(part, font)) // 2), y, fg=col, z=60, font=font, shadow=font not in (ft.S, ft.PLAIN))
+                    self.lines.append([o, float(y), ft.height(font), col, None])
+                    y += ft.height(font)
+                y += after
             y += gap
         self.span = y - Hh
         self.foot_back = self.ui.add('\n'.join([' ' * W] * 3), 0, Hh - 3, z=68, bg=panel_color())

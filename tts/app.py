@@ -34,7 +34,7 @@ class Loading:
         W, H = sc.dimx, sc.dimy
         ft.configure(H)
         font = ft.BODY
-        for f in (ft.TITLE, ft.BODY):
+        for f in (ft.TITLE, ft.BODY, ft.PLAIN):
             if ft.width(label, f) <= W - 4 and ft.height(f) + 6 <= H:
                 font = f
                 break

@@ -336,7 +336,7 @@ class Menu:
         self.back_o = ui.add(blank, 0, 0, z=self.z - 3, bg=panel_color(), alpha=0.9)
         self.edge_o = ui.add('\n'.join(['\u2588'] * (self.total + 1)), 0, 0, fg=rgb(self.accent, 0.55), z=self.z - 2)
         self.foot_o = ui.add('', 0, 0, fg=tint('dim'), z=self.z)
-        self.pos_o = ui.add('', 0, 0, fg=rgb(self.accent, 0.8), z=self.z, font=ft.S)
+        self.pos_o = ui.add('', 0, 0, fg=rgb(self.accent, 0.8), z=self.z)
         self.cursor_o = ui.add('', 0, 0, fg=self.accent, z=self.z)
         for i, it in enumerate(self.items):
             self.rows.append(ui.add('', 0, 0, z=self.z))
@@ -527,7 +527,7 @@ class Menu:
         lo, hi = self.window()
         pos = '%d/%d' % (min(self.sel + 1, self.nscroll), self.nscroll) if hi - lo < self.nscroll else ''
         self.ui.text(self.pos_o, pos)
-        pw = ft.width(pos, ft.S) + 2 if pos else 0
+        pw = len(pos) + 2 if pos else 0
         self.pos_o.sx = self.x + self.width - self.PAD - pw + 2
         hint = self.items[self.sel].get('hint', '') if self.items else ''
         room = self.inner - 2 * self.PAD + 4 - pw

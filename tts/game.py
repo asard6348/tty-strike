@@ -1084,31 +1084,39 @@ class Game:
         if pl is None:
             return
         ft.configure(sc.dimy)
-        for key, font in (('hp', ft.BODY), ('ar', ft.BODY), ('wp', ft.BODY), ('hint', ft.BODY), ('info', ft.COMPACT), ('bleed', ft.COMPACT), ('top', ft.COMPACT), ('over', ft.TITLE), ('goal', ft.COMPACT)):
+        small = W < 80 or sc.dimy < 20
+        body = ft.PLAIN if small else ft.BODY
+        compact = ft.PLAIN if small else ft.COMPACT
+        title = ft.TITLE if ft.width('K.I.A.', ft.TITLE) <= W - 2 and not small else ft.PLAIN
+        for key, font in (('hp', body), ('ar', body), ('wp', body), ('hint', body), ('info', compact), ('bleed', compact), ('top', compact), ('over', title), ('goal', compact)):
             h[key].font = font
         for lg in h['logs']:
-            lg.font = ft.COMPACT
-        fb = ft.height(ft.BODY)
-        fc = ft.height(ft.COMPACT)
+            lg.font = compact
+        fb = ft.height(body)
+        fc = ft.height(compact)
         brows = max(1, fb - 2)
-        h['wp'].sy = fb + 1
-        h['info'].sy = 2 * fb + 2
-        h['bleed'].sy = 2 * fb + fc + 3
-        h['hpbar'].sy = h['arbar'].sy = 1
+        stacked = 1 if small and pl.armor > 0 else 0
+        h['wp'].sy = fb + 1 + stacked
+        h['info'].sy = 2 * fb + 2 + stacked
+        h['bleed'].sy = 2 * fb + fc + 3 + stacked
+        h['ar'].sy = stacked
+        h['hpbar'].sy = 0 if small else 1
+        h['arbar'].sy = stacked if small else 1
         minimal = cfg['graphics']['hud_minimal']
         hp = max(0, pl.hp)
         label = 'HP %d' % hp
         ui.text(h['hp'], label)
-        bx = 1 + ft.width(label, ft.BODY) + 2
+        bx = 1 + ft.width(label, body) + 2
         h['hpbar'].sx = bx
-        ui.text(h['hpbar'], self.bar(hp, pl.hp_max, 36, rows=brows))
-        bx += 38
+        cells = max(6, min(36, W - bx - 2)) if small else 36
+        ui.text(h['hpbar'], self.bar(hp, pl.hp_max, cells, rows=brows))
+        bx += cells + 2
         if pl.armor > 0:
             al = 'AR %d' % pl.armor
-            h['ar'].sx = bx + 2
+            h['ar'].sx = 1 if small else bx + 2
             ui.text(h['ar'], al)
-            h['arbar'].sx = bx + 4 + ft.width(al, ft.BODY)
-            ui.text(h['arbar'], self.bar(pl.armor, 100, 20, rows=brows))
+            h['arbar'].sx = h['ar'].sx + 2 + ft.width(al, body)
+            ui.text(h['arbar'], self.bar(pl.armor, 100, max(6, min(20, W - h['arbar'].sx - 2)) if small else 20, rows=brows))
         else:
             ui.text(h['ar'], '')
             ui.text(h['arbar'], '')
@@ -1150,11 +1158,12 @@ class Game:
         top = '%s  D%d  SCORE %d  KILLS %d' % (self.level.name if getattr(self, 'level', None) else '', self.depth, self.score, self.run['kills'])
         if self.mode == 'sandbox':
             top = 'SANDBOX  %s' % (self.editor.status() if self.editor else '')
-        lines, tw = self.fig_lines(dbg + top, max(40, W // 2))
-        h['top'].sx = max(1, W - tw - 2)
+        lines, tw = self.fig_lines(dbg + top, W - 2 if small else max(40, W // 2), compact)
+        h['top'].sx = 1 if small else max(1, W - tw - 2)
+        h['top'].sy = h['bleed'].sy + 1 if small else 0
         ui.text(h['top'], '\n'.join(lines))
         hint = '' if self.over is not None else self.msg_hint
-        hl, hw = self.fig_lines(hint, W - 4, ft.BODY)
+        hl, hw = self.fig_lines(hint, W - 4, body)
         h['hint'].sx = max(1, (W - hw) // 2)
         h['hint'].sy = max(2 * fb + 2 * fc + 5, sc.dimy // 3)
         ui.text(h['hint'], hl[0] if hl else '')
@@ -1164,8 +1173,8 @@ class Game:
             gdx = self.world.exit_x - pl.center()[0]
             if abs(gdx) > sc.dimx / 2 - 6:
                 goal = ('EXIT >> %d' if gdx > 0 else '<< EXIT %d') % abs(int(gdx))
-        gw = ft.width(goal, ft.COMPACT) if goal else 0
-        fh = ft.height(ft.COMPACT)
+        gw = ft.width(goal, compact) if goal else 0
+        fh = ft.height(compact)
         h['goal'].sx = max(1, (W - gw) // 2)
         h['goal'].sy = max(0, sc.dimy - 3 - fh)
         ui.text(h['goal'], goal)
@@ -1173,7 +1182,7 @@ class Game:
             if i < len(self.logs):
                 txt, col, ttl = self.logs[-1 - i]
                 o.transform.fg = col
-                ui.text(o, ft.wrap(txt, W - 4, ft.COMPACT)[0])
+                ui.text(o, ft.wrap(txt, W - 4, compact)[0])
             else:
                 ui.text(o, '')
             o.sy = sc.dimy - 2 - (fh + 1) * (i + 1)
@@ -1205,10 +1214,13 @@ class Game:
         ov = h['over']
         if self.over is not None and self.menu is None:
             msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'
-            ov.sx, ov.sy = max(0, (W - ft.width(msg, ft.TITLE)) // 2), max(0, sc.dimy // 2 - ft.height(ft.TITLE) // 2)
+            ov.sx, ov.sy = max(0, (W - ft.width(msg, title)) // 2), max(0, sc.dimy // 2 - ft.height(title) // 2)
             ui.text(ov, msg)
         else:
             ui.text(ov, '')
+        for o in [v for k, v in h.items() if k != 'logs'] + h['logs']:
+            if o.sh is not None:
+                o.sh.transform.show = o.transform.show and not small
 
     # ------------------------------------------------------------ CLEANUP
     def shutdown(self):
