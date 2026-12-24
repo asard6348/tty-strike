@@ -27,7 +27,7 @@ DEFAULTS = {
         'lighting': False, 'parallax': True, 'shake': True, 'tracers': True, 'trails': True,
         'damage_numbers': True, 'hud_minimal': False, 'crosshair': True,
     },
-    'audio': {'master': 0.8, 'sfx': 1.0, 'music': 0.7},
+    'audio': {'master': 0.8, 'sfx': 1.0, 'music': 0.5},
     'controls': {
         'left': ['a', 'none'], 'right': ['d', 'none'], 'jump': ['w', 'space'], 'crouch': ['s', 'none'],
         'attack': ['f', 'lmb'], 'kick': ['c', 'mmb'], 'parry': ['l', 'rmb'], 'reload': ['r', 'none'],
