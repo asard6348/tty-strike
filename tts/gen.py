@@ -406,7 +406,7 @@ def build_start(lvl, rng, cx, ground, allies=0):
     # control boards on the back wall of the station
     wall = floor - 7
     sign(lvl, cx - 24, wall, 'MOVE', ['WALK    {left} / {right}', 'JUMP    {jump}', 'CROUCH  {crouch}'])
-    sign(lvl, cx - 7, wall, 'COMBAT', ['AIM     MOUSE / ARROWS', 'FIRE    LMB / {attack}', 'RELOAD  {reload}', 'KICK    {kick}'])
+    sign(lvl, cx - 7, wall, 'COMBAT', ['AIM     MOUSE / ARROWS', 'FIRE    {attack}', 'RELOAD  {reload}', 'KICK    {kick}'])
     sign(lvl, cx + 10, wall, 'ACTIONS', ['USE     {use}', 'SWAP    {swap}', 'GRENADE {grenade}', 'PARRY   {parry}'])
     sign(lvl, cx + 25, wall, 'GOAL', ['REACH THE FLAG', 'FAR TO THE RIGHT', '>>>>>>>>>>>>>>', 'PRESS {use} THERE'])
     lvl.zones.append((cx - 48, cx + 48, 'start'))

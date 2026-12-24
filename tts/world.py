@@ -422,7 +422,7 @@ class World:
     # ------------------------------------------------------------ PROPS AND ITEMS
     def add_sign(self, cx, row, title, lines):
         """a framed board painted on the back wall: no physics, behind props and fighters"""
-        names = {a: '/'.join(k.upper() for k in ks) for a, ks in cfg['controls'].items()}
+        names = {a: cfg.label(a) for a in cfg['controls']}
         body = []
         for ln in lines:
             try:

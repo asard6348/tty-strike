@@ -7,8 +7,8 @@ from .fighters import make_parts, snap_fig, CYCLES
 from ttyengine import __version__ as ENGINE_VERSION
 from . import figtext as ft
 from . import term
-from .term import COLOR_MODES, CHARSETS
-from .ui import UI, Menu, tint, shadow_color, panel_color, readable, btn, toggle, choice, sep, text_input, key_bind, slot_row
+from .term import COLOR_MODES, CHARSETS, CHARSET_ORDER, UNICODE
+from .ui import UI, Menu, tint, shadow_color, panel_color, PANEL_ALPHA, readable, btn, toggle, choice, sep, text_input, key_bind, slot_row
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp, CLK
 
 SKY_MARGIN = 40
@@ -18,9 +18,13 @@ SKY_RATE = 9.0
 LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
                 ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
-                ('use', 'Use / pick up / extract'), ('grenade', 'Throw grenade'), ('drop', 'Drop held item'), ('swap', 'Next weapon'),
-                ('ragdoll', 'Go limp (ragdoll)'), ('aim_up', 'Aim up (no mouse)'), ('aim_down', 'Aim down (no mouse)'),
-                ('aim_left', 'Aim left (no mouse)'), ('aim_right', 'Aim right (no mouse)')]
+                ('use', 'Use / pick up'), ('grenade', 'Throw grenade'), ('drop', 'Drop held item'), ('swap', 'Next weapon'),
+                ('ragdoll', 'Go limp (ragdoll)'), ('aim_up', 'Aim up'), ('aim_down', 'Aim down'),
+                ('aim_left', 'Aim left'), ('aim_right', 'Aim right')]
+SANDBOX_NAMES = [('tool_fire', 'Tool fire'), ('tool_alt', 'Tool erase / alt'), ('tool_next', 'Next tool'),
+                 ('tool_item', 'Next material / item'), ('size_down', 'Tool size down'), ('size_up', 'Tool size up'),
+                 ('palette', 'Palette'), ('camera', 'Free camera'), ('slowmo', 'Slow motion'), ('god', 'God mode'),
+                 ('cleanup', 'Clean up')]
 
 
 # ---------------------------------------------------------------- MAIN MENU
@@ -249,7 +253,7 @@ class MainMenu:
             if self.foot_back is not None:
                 self.ui.remove(self.foot_back)
             self.foot_rows = rows
-            self.foot_back = self.ui.add('\n'.join([' ' * W] * rows), 0, Hh - rows, z=46, bg=panel_color(), alpha=0.9)
+            self.foot_back = self.ui.add('\n'.join([' ' * W] * rows), 0, Hh - rows, z=46, bg=panel_color(), bgalpha=PANEL_ALPHA)
         y = Hh - 2
         for o, n in zip((self.keys, self.stats, self.hint), reversed(counts)):
             y -= n
@@ -677,7 +681,8 @@ class SettingsPanel:
             return tabs + [
                 sep('Look'),
                 choice('Colors', lambda: gr['color'], self.set_term('color'), COLOR_MODES, 'Auto detects your terminal; None draws ASCII art without colour'),
-                choice('Characters', lambda: gr['charset'], self.set_term('charset'), CHARSETS, 'Basic avoids rare symbols, ASCII uses only plain characters'),
+                choice('Characters', lambda: CHARSET_ORDER.index(gr['charset']) if gr['charset'] in CHARSET_ORDER else UNICODE, lambda i: self.set_term('charset')(CHARSET_ORDER[i]),
+                       [CHARSETS[i] for i in CHARSET_ORDER], 'Fewer symbols from left to right; Plain text and ASCII use normal letters'),
                 choice('Theme', lambda: THEME_ORDER.index(gr['theme']), lambda i: gr.__setitem__('theme', THEME_ORDER[i]), [t.title() for t in THEME_ORDER], later or 'Colour palette of menus and new worlds'),
                 toggle('Dynamic lighting', lambda: gr['lighting'], lambda v: gr.__setitem__('lighting', v), later or 'Glowing lights, muzzle flashes and a darker ambient'),
                 toggle('Parallax backdrop', lambda: gr['parallax'], lambda v: gr.__setitem__('parallax', v), later or 'Distant background layers'),
@@ -707,10 +712,9 @@ class SettingsPanel:
                 btn('Rescan music folder', self.rescan, 'menu*, game*, combat*, sandbox*, gameover*, victory*'),
                 btn('Test sound', lambda: self.sfx.play('explosion', 1.0), 'Plays an explosion at the current effects volume'),
                 self.back_btn()]
-        items = tabs + [sep('Select an action, then press a key')]
-        for a, n in ACTION_NAMES:
-            items.append(key_bind(n, a))
-        items += [sep('Mouse: LMB, RMB, MMB, wheel'), btn('Reset controls', self.reset_controls, 'Restore the default keys'), self.back_btn()]
+        items = tabs + [sep('Game: primary, secondary')] + [key_bind(n, a) for a, n in ACTION_NAMES]
+        items += [sep('Sandbox')] + [key_bind(n, a) for a, n in SANDBOX_NAMES]
+        items += [sep('Wheel: weapon or tool size'), btn('Reset controls', self.reset_controls, 'Restore the default keys'), self.back_btn()]
         return items
 
     def set_term(self, key):
@@ -852,7 +856,7 @@ class Credits:
                 y += after
             y += gap
         self.span = y - Hh
-        self.foot_back = self.ui.add('\n'.join([' ' * W] * 3), 0, Hh - 3, z=68, bg=panel_color())
+        self.foot_back = self.ui.add('\n'.join([' ' * W] * 3), 0, Hh - 3, z=68, bg=panel_color(), bgalpha=PANEL_ALPHA)
         self.foot = self.ui.add('', 0, Hh - 2, fg=tint('text'), z=70)
 
     def fade(self, ln):

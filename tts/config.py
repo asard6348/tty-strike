@@ -14,10 +14,13 @@ MUSIC_DIR = BASE / 'music'
 SLOTS = 3
 
 # ---------------------------------------------------------------- DEFAULTS
-RESERVED_KEYS = ('esc', 'tab', 'enter', 'backspace', '1', '2', '3', 'b', 'm', 't', 'n', 'h', 'v', '[', ']', '-', '=')
+RESERVED_KEYS = ('esc', 'enter', 'backspace', 'delete', '1', '2', '3')
+MOUSE_BUTTONS = {'lmb': 0, 'mmb': 1, 'rmb': 2}
+SANDBOX_ACTIONS = ('tool_fire', 'tool_alt', 'tool_next', 'tool_item', 'size_down', 'size_up', 'palette', 'camera', 'slowmo', 'god', 'cleanup')
+SHARED_BINDS = ({'attack', 'tool_fire'}, {'parry', 'tool_alt'})
 
 DEFAULTS = {
-    'version': 3,
+    'version': 4,
     'player': {'name': 'Operative'},
     'graphics': {
         'theme': 'ice', 'fps': 30, 'particles': 2, 'blood': 1, 'debris': 0, 'ground': 2, 'color': 0, 'charset': 0,
@@ -26,10 +29,14 @@ DEFAULTS = {
     },
     'audio': {'master': 0.8, 'sfx': 1.0, 'music': 0.7},
     'controls': {
-        'left': ['a'], 'right': ['d'], 'jump': ['w', 'space'], 'crouch': ['s'],
-        'attack': ['f'], 'kick': ['c'], 'parry': ['l'], 'reload': ['r'],
-        'use': ['e'], 'grenade': ['g'], 'drop': ['k'], 'swap': ['q'],
-        'ragdoll': ['x'], 'aim_up': ['up'], 'aim_down': ['down'], 'aim_left': ['left'], 'aim_right': ['right'],
+        'left': ['a', 'none'], 'right': ['d', 'none'], 'jump': ['w', 'space'], 'crouch': ['s', 'none'],
+        'attack': ['f', 'lmb'], 'kick': ['c', 'mmb'], 'parry': ['l', 'rmb'], 'reload': ['r', 'none'],
+        'use': ['e', 'none'], 'grenade': ['g', 'none'], 'drop': ['k', 'none'], 'swap': ['q', 'none'],
+        'ragdoll': ['x', 'none'], 'aim_up': ['up', 'none'], 'aim_down': ['down', 'none'],
+        'aim_left': ['left', 'none'], 'aim_right': ['right', 'none'],
+        'tool_fire': ['f', 'lmb'], 'tool_alt': ['z', 'rmb'], 'tool_next': ['b', 'none'], 'tool_item': ['m', 'none'],
+        'size_down': ['[', '-'], 'size_up': [']', '='], 'palette': ['tab', 'none'], 'camera': ['v', 'none'],
+        'slowmo': ['t', 'none'], 'god': ['h', 'none'], 'cleanup': ['n', 'none'],
     },
     'gameplay': {
         'difficulty': 1, 'enemies': 1, 'friendly_fire': False, 'destruction': 2,
@@ -81,6 +88,26 @@ def _merge(base, extra):
     return base
 
 
+def may_share(a, b):
+    return {a, b} in SHARED_BINDS
+
+
+def _upgrade_controls(saved):
+    old = saved.get('controls')
+    if not isinstance(old, dict):
+        return
+    mouse = {'attack': 'lmb', 'kick': 'mmb', 'parry': 'rmb'}
+    for action, binds in old.items():
+        binds = (list(binds) + ['none', 'none'])[:2]
+        if binds[1] == 'none':
+            binds[1] = mouse.get(action, 'none')
+        old[action] = binds
+    for action, binds in DEFAULTS['controls'].items():
+        if action not in old:
+            taken = {k for a, lst in old.items() if not may_share(a, action) for k in lst}
+            old[action] = ['none' if k in taken else k for k in binds]
+
+
 class Config:
     def __init__(self):
         self.data = copy.deepcopy(DEFAULTS)
@@ -91,9 +118,12 @@ class Config:
         try:
             with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
                 saved = json.load(f)
-            if saved.get('version', 1) < DEFAULTS['version']:
+            version = saved.get('version', 1)
+            if version < 3:
                 saved.pop('controls', None)
-                saved['version'] = DEFAULTS['version']
+            elif version < 4:
+                _upgrade_controls(saved)
+            saved['version'] = DEFAULTS['version']
             _merge(self.data, saved)
             self.loaded = True
         except (OSError, ValueError):
@@ -111,6 +141,31 @@ class Config:
 
     def __getitem__(self, key):
         return self.data[key]
+
+    def binds(self, action):
+        return (list(self.data['controls'][action]) + ['none', 'none'])[:2]
+
+    def label(self, action):
+        return '/'.join(k.upper() for k in self.binds(action) if k != 'none') or 'NONE'
+
+    def bind(self, action, slot, key):
+        controls = self.data['controls']
+        if key != 'none':
+            for other, lst in controls.items():
+                if other != action and not may_share(action, other):
+                    lst[:] = ['none' if k == key else k for k in lst]
+        binds = self.binds(action)
+        binds = ['none' if k == key else k for k in binds]
+        binds[slot] = key
+        controls[action][:] = binds
+
+    def held(self, inp, action, mouse=True, skip=()):
+        return any(mouse and inp.mouseheld(MOUSE_BUTTONS[k]) if k in MOUSE_BUTTONS else inp.held(k)
+                   for k in self.binds(action) if k != 'none' and k not in skip)
+
+    def pressed(self, keys, clicked, action, mouse=True, skip=()):
+        return any(mouse and clicked.get(MOUSE_BUTTONS[k], False) if k in MOUSE_BUTTONS else k in keys
+                   for k in self.binds(action) if k != 'none' and k not in skip)
 
     def reset(self, section):
         self.data[section] = copy.deepcopy(DEFAULTS[section])

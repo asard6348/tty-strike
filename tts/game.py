@@ -5,7 +5,7 @@ import time
 
 from .ai import Brain
 from .combat import Combat
-from .config import cfg, save_slot, delete_slot, THEMES
+from .config import cfg, save_slot, delete_slot, THEMES, THEME_ORDER
 from .data import FIGHTERS, WEAPONS, TIPS
 from . import figtext as ft
 from .fighters import create_fighter
@@ -125,7 +125,11 @@ class Game:
         else:
             seed = self.opts.get('seed') or str(random.randint(0, 10 ** 9))
             self.opts['seed'] = seed
-            lvl = generate('%s/%d' % (seed, depth), size=gp['world_size'], depth=depth, biome=gp['biome'],
+            biome = gp['biome']
+            if carry is not None and biome == 'random':
+                others = [t for t in THEME_ORDER if t != self.world.theme_name]
+                biome = random.Random('%s/%d/biome' % (seed, depth)).choice(others)
+            lvl = generate('%s/%d' % (seed, depth), size=gp['world_size'], depth=depth, biome=biome,
                            enemies=gp['enemies'], allies=gp['allies'] if carry is None else 0, neutrals=gp['neutrals'])
         self.reset_world()
         self.world.build_level(lvl)
@@ -381,19 +385,17 @@ class Game:
         self.log('Game loaded', (140, 255, 180), 3)
 
     # ------------------------------------------------------------ INPUT
-    def down(self, action):
-        inp = self.session.inp
-        return any(inp.held(k) for k in cfg['controls'][action])
+    def down(self, action, mouse=True, skip=()):
+        return cfg.held(self.session.inp, action, mouse, skip)
 
-    def edge(self, action):
-        keys = self.app.pressed
-        return any(k in keys for k in cfg['controls'][action])
+    def edge(self, action, mouse=True, skip=()):
+        return cfg.pressed(self.app.pressed, self.app.clicked, action, mouse, skip)
 
     def on_mouse(self, x, y, ev, data):
         if self.closed:
             return
         self.mouse = (x, y)
-        if ev == 'move':
+        if ev in ('move', 'click'):
             self.mouse_moved = True
         if self.menu is not None:
             if self.menu_kind == 'over' and time.time() - self.menu_opened < 0.8 and ev != 'move':
@@ -408,24 +410,30 @@ class Game:
     def player_input(self):
         pl = self.player
         it = pl.intent
-        inp = self.session.inp
         sc = self.scene
-        it['mv'] = (1 if self.down('right') else 0) - (1 if self.down('left') else 0)
-        it['jump_held'] = self.down('jump')
-        it['jump'] = self.edge('jump')
-        it['down'] = self.down('crouch')
-        # in the sandbox the mouse belongs to the editor tool, except with the 'fight' tool (keys always work)
-        mouse_ok = (self.editor is None or self.editor.tool == 'fight') and not self.input_locked()
-        mdown = inp.mouseheld(0) and mouse_ok
-        it['atk'] = self.down('attack') or mdown
-        it['atk_edge'] = self.edge('attack') or (self.mouse_clicked and mouse_ok)
-        it['kick'] = self.edge('kick') or (self.mid_clicked and mouse_ok)
-        it['parry'] = self.down('parry') or (inp.mouseheld(2) and mouse_ok)
-        it['reload'] = self.edge('reload')
-        it['grenade'] = self.edge('grenade')
-        it['drop'] = self.edge('drop')
-        it['ragdoll'] = self.edge('ragdoll')
-        it['use'] = self.edge('use')
+        tool = self.editor is not None and self.editor.tool != 'fight'
+        ok = not tool and not self.input_locked()
+        skip = set(cfg.binds('tool_fire') + cfg.binds('tool_alt')) if tool else ()
+
+        def down(action):
+            return self.down(action, ok, skip)
+
+        def edge(action):
+            return self.edge(action, ok, skip)
+
+        it['mv'] = (1 if down('right') else 0) - (1 if down('left') else 0)
+        it['jump_held'] = down('jump')
+        it['jump'] = edge('jump')
+        it['down'] = down('crouch')
+        it['atk'] = down('attack')
+        it['atk_edge'] = edge('attack')
+        it['kick'] = edge('kick')
+        it['parry'] = down('parry')
+        it['reload'] = edge('reload')
+        it['grenade'] = edge('grenade')
+        it['drop'] = edge('drop')
+        it['ragdoll'] = edge('ragdoll')
+        it['use'] = edge('use')
         swap = None
         for i, k in enumerate(('1', '2', '3')):
             if k in self.app.pressed:
@@ -496,8 +504,6 @@ class Game:
             self.finish_frame()
             return
         self.wheel_swap = False
-        self.mouse_clicked = app.clicked.get(0, False)
-        self.mid_clicked = app.clicked.get(1, False)
         if self.menu is not None:
             for k in app.pressed:
                 if self.closed or self.menu is None:
@@ -681,7 +687,7 @@ class Game:
             return
         lv = self.world.lever_near(cx, cy)
         if lv is not None:
-            self.msg_hint = '[%s] %s door' % (cfg['controls']['use'][0].upper(), 'close' if lv['open'] else 'open')
+            self.msg_hint = '[%s] %s door' % (cfg.label('use'), 'close' if lv['open'] else 'open')
         healed = pl.hp >= pl.hp_max - 1 and pl.bleed <= 0 and pl.blood >= 100
         it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick
                                      or self.world.walled_off(cx, cy, *o.transform.center()))
@@ -713,7 +719,7 @@ class Game:
             self.log('Grenade', (170, 255, 140), 2)
         elif k == 'weapon' and not pl.armless:
             w = WEAPONS[it.wid]
-            self.msg_hint = '[%s] take %s' % (cfg['controls']['use'][0].upper(), w['name'])
+            self.msg_hint = '[%s] take %s' % (cfg.label('use'), w['name'])
             if pl.intent['use']:
                 same = pl.inv.get(w['slot'], {}).get('id') == it.wid
                 if w['kind'] == 'thrown':
@@ -785,7 +791,7 @@ class Game:
         self.exit_ready = near
         if near:
             left = self.hostile_count()
-            self.msg_hint = '[%s] EXTRACT' % cfg['controls']['use'][0].upper()
+            self.msg_hint = '[%s] EXTRACT' % cfg.label('use')
             if pl.intent['use']:
                 self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
 
@@ -947,13 +953,15 @@ class Game:
         self.sfx.play('ui_open', 0.6)
 
     def open_help(self):
-        k = lambda a: '/'.join(x.upper() for x in cfg['controls'][a])
+        k = cfg.label
         items = [sep('Goal'), sep('Reach the flag, press %s' % k('use')),
                  sep('Move and jump'), sep('%s %s move   %s jump   %s crouch' % (k('left'), k('right'), k('jump'), k('crouch'))),
-                 sep('Fight'), sep('%s or LMB fire   %s kick   %s parry' % (k('attack'), k('kick'), k('parry'))),
+                 sep('Fight'), sep('%s fire   %s kick   %s parry' % (k('attack'), k('kick'), k('parry'))),
                  sep('%s reload   %s grenade   %s swap' % (k('reload'), k('grenade'), k('swap'))),
                  sep('Aim: mouse, or %s %s %s %s' % (k('aim_up'), k('aim_down'), k('aim_left'), k('aim_right'))),
                  sep('Survive'), sep('No limbs = bleeding out. Grab medkits.'),
+                 *([sep('Sandbox'), sep('%s use tool   %s erase / alt' % (k('tool_fire'), k('tool_alt'))),
+                    sep('%s tool   %s item   %s palette' % (k('tool_next'), k('tool_item'), k('palette')))] if self.mode == 'sandbox' else []),
                  sep(), btn('Back', self.open_pause)]
         self.open_menu(items, 'How to play', 'help', on_back=self.open_pause)
 
@@ -1100,8 +1108,9 @@ class Game:
         h['info'].sy = 2 * fb + 2 + stacked
         h['bleed'].sy = 2 * fb + fc + 3 + stacked
         h['ar'].sy = stacked
-        h['hpbar'].sy = 0 if small else 1
-        h['arbar'].sy = stacked if small else 1
+        flat = small or ft.plain_only()
+        h['hpbar'].sy = 0 if flat else 1
+        h['arbar'].sy = stacked if flat else 1
         minimal = cfg['graphics']['hud_minimal']
         hp = max(0, pl.hp)
         label = 'HP %d' % hp

@@ -30,9 +30,19 @@ The game needs a terminal with mouse reporting and a font that has block and box
 (Windows Terminal, iTerm2, kitty, WezTerm, Alacritty, GNOME Terminal all work). 120x36 or larger is recommended;
 it runs down to 80x24. Set `TTS_DEBUG=1` to see FPS and player coordinates in the top bar.
 
-Terminal compatibility lives in Settings > Graphics: **Colors** (Auto, True color, 256, 16 or None) and **Characters**
-(Unicode, Basic for terminals with a limited font, ASCII). *None* turns colour off and draws the world as ASCII art,
-shading the ground with a character ramp instead of colour.
+Terminal compatibility lives in Settings > Graphics: **Colors** (Auto, True color, 256, 16 or None) and **Characters**:
+
+| Characters | Symbols | Menu and HUD text |
+| --- | --- | --- |
+| Unicode | everything | block letters |
+| Basic | common box, shade and block symbols | block letters |
+| Blocks | full and half blocks, lines drawn with ASCII | block letters |
+| Plain text | as Basic | normal letters |
+| ASCII | ASCII only | normal letters |
+
+On start the game checks what the terminal can show and lowers **Characters** if needed. A terminal cannot report
+a glyph missing from its font, so lower it by hand if you still see boxes or question marks. *None* turns colour off
+and draws the world as ASCII art, shading the ground with a character ramp instead of colour.
 
 ## Menus
 
@@ -75,6 +85,8 @@ shading the ground with a character ramp instead of colour.
 
 ## Controls (defaults)
 
+Every action has a primary and a secondary bind (Settings, Controls).
+
 | Action | Key |
 |---|---|
 | Move / jump / climb up (ladders are climbed fast) | A D / W or Space |
@@ -82,9 +94,9 @@ shading the ground with a character ramp instead of colour.
 | Crouch, slide (crouch while running), climb down | S |
 | Ledge climb | jump at an edge while holding A or D toward it; S lets go |
 | Wall jump | press jump in the air while touching a wall |
-| Attack / fire (hold to throw rapid punches with fists) | LMB or F |
+| Attack / fire (hold to throw rapid punches with fists) | F or LMB |
 | Kick (the leg winds back before it strikes, and the recovery is slow) | C or MMB |
-| Parry / block (tap right before a melee hit for a perfect parry) | RMB or L |
+| Parry / block (tap right before a melee hit for a perfect parry) | L or RMB |
 | Reload | R |
 | Use, pick up, rescue, extract, pull levers | E |
 | Throw grenade | G |
@@ -94,8 +106,9 @@ shading the ground with a character ramp instead of colour.
 | Aim without a mouse (real TTY) | Up / Down tilt the aim, Left / Right turn it |
 | Pause (Resume, How to play, Settings, Save & quit) | Esc |
 
-Keys 1 2 3, Esc, Tab, Enter, Backspace and the sandbox keys (B M T N H V [ ] - =) are reserved and cannot be rebound,
-so no binding ever conflicts with them. Rebinding a key that another action uses moves it to the new action.
+Keys 1 2 3, Esc, Enter, Backspace and Delete are reserved. A key or mouse button can be bound to one action only,
+except that Attack and Tool fire, and Parry and Tool erase, may share a bind. In the controls list, Left / Right picks
+the column, Enter rebinds it and Delete clears it.
 
 You cannot shoot, kick or throw while moving on a ladder and the weapon is hidden; stop and hang still to fight.
 Movement is forgiving: coyote time, a jump buffer and a step-down snap keep small steps from turning into falls.
@@ -103,9 +116,19 @@ Fall damage only starts after the first landing, and enemies do not notice you u
 
 ## Sandbox
 
-**B** cycle tool, **M** cycle material or item, **Tab** palette, **[ ]** or wheel size, **T** slow motion,
-**H** god mode, **V** free camera (WASD), **N** clean up corpses and debris. Tools: draw (RMB erases), spawn (RMB removes),
-blast, grab and throw, teleport.
+| Action | Key |
+|---|---|
+| Tool fire | F or LMB |
+| Tool erase / remove / big blast | Z or RMB |
+| Next tool | B |
+| Next material or item | M |
+| Tool size | [ ] or - =, wheel |
+| Palette | Tab |
+| Free camera (moves with the movement keys) | V |
+| Slow motion, god mode, clean up corpses and debris | T, H, N |
+
+Tools: draw, spawn, blast, grab and throw, teleport. Without a mouse, tools act where the aim keys point. While a tool
+other than fight is selected, binds shared with Tool fire or Tool erase drive the tool instead of your weapon.
 
 ## Multiplayer (co-op)
 

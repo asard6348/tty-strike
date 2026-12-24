@@ -82,7 +82,7 @@ class App:
         self.screen = None
         self.game = None
         self.error = None
-        self.notice = ''
+        self.notice = term.STATE['notice']
         self._dims = (scene.dimx, scene.dimy)
         inp = session.inp
         inp.onkey(None, self.on_key, 'any')
@@ -329,6 +329,7 @@ class Handle:
 def run():
     fps = cfg['graphics']['fps']
     session = Session(sound=True, autofps=False)
+    term.check_symbols(session.term)
     world = session.World()
     world.launch(Handle)
     world.scene.framerate = fps

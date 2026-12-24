@@ -1,13 +1,20 @@
 import os
 import re
+import sys
 
 from ttyengine import ansi
 from ttyengine.compositor import Compositor
 
+from . import figtext as ft
 from .config import cfg
 
 COLOR_MODES = ['Auto', 'True color', '256 colors', '16 colors', 'None (ASCII art)']
-CHARSETS = ['Unicode', 'Basic', 'ASCII']
+CHARSETS = ['Unicode', 'Basic', 'ASCII', 'Blocks', 'Plain text']
+UNICODE, BASIC, ASCII, BLOCKS, PLAIN = range(5)
+CHARSET_ORDER = [UNICODE, BASIC, BLOCKS, PLAIN, ASCII]
+RANK = {UNICODE: 3, BASIC: 2, PLAIN: 2, BLOCKS: 1, ASCII: 0}
+BY_RANK = [ASCII, BLOCKS, BASIC, UNICODE]
+PROBES = ('█▀▄▌▐', '─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╦╩╬░▒▓·', '━┃┏┓╋╭╮╱╲▖▗▘▝▚▞▁▂▃■•●○◆◇▲⚑')
 TRUE, C256, C16, NONE = 1, 2, 3, 4
 RAMP = '@%#*+=-:.'
 ART = {'glass': ':', 'strut': '+'}
@@ -16,7 +23,7 @@ NON_ASCII = re.compile('[^\x00-\x7f]')
 PALETTE = [(0, 0, 0), (170, 0, 0), (0, 170, 0), (170, 85, 0), (0, 0, 170), (170, 0, 170), (0, 170, 170), (170, 170, 170),
            (85, 85, 85), (255, 85, 85), (85, 255, 85), (255, 255, 85), (85, 85, 255), (255, 85, 255), (85, 255, 255), (255, 255, 255)]
 
-STATE = dict(color=TRUE, table=None, loose=None, installed=False, cache={})
+STATE = dict(color=TRUE, table=None, loose=None, installed=False, cache={}, notice='')
 _orig_collapse = ansi.collapse_color
 _orig_compose = Compositor.compose
 
@@ -40,12 +47,82 @@ def resolved_color():
 
 def charset():
     if resolved_color() == NONE:
-        return 2
-    return cfg['graphics'].get('charset', 0)
+        return ASCII
+    level = cfg['graphics'].get('charset', UNICODE)
+    return level if level in RANK else UNICODE
 
 
 def ascii_art():
-    return resolved_color() == NONE or charset() == 2
+    return charset() == ASCII
+
+
+def legacy_console():
+    if sys.platform != 'win32':
+        return False
+    try:
+        import ctypes
+        name = ctypes.create_unicode_buffer(64)
+        ctypes.windll.user32.GetClassNameW(ctypes.windll.kernel32.GetConsoleWindow(), name, 64)
+        return name.value == 'ConsoleWindowClass'
+    except Exception:
+        return False
+
+
+def measure(terminal, text):
+    try:
+        terminal.stream.write('\r' + text)
+        terminal.stream.flush()
+        found = terminal.get_cursor(0.5)
+    except Exception:
+        return None
+    return None if found is None else found[1]
+
+
+def shows(terminal, symbols):
+    try:
+        symbols.encode(getattr(terminal.stream, 'encoding', None) or 'utf-8')
+    except (UnicodeError, LookupError):
+        return False
+    if not terminal.is_a_tty:
+        return True
+    step = max(1, min(16, terminal.width - 1))
+    for i in range(0, len(symbols), step):
+        part = symbols[i:i + step]
+        column = measure(terminal, part)
+        if column is None:
+            break
+        if column != len(part):
+            return False
+    return True
+
+
+def supported(terminal):
+    name = os.environ.get('TERM', '').lower()
+    limit = 3
+    if name == 'dumb' or name.startswith('vt'):
+        limit = 0
+    elif name in ('linux', 'cons25') or legacy_console():
+        limit = 2
+    rank = 0
+    with terminal.cbreak():
+        while rank < limit and shows(terminal, PROBES[rank]):
+            rank += 1
+        if terminal.is_a_tty:
+            terminal.stream.write('\r\x1b[2K')
+            terminal.stream.flush()
+    return rank
+
+
+def check_symbols(terminal):
+    try:
+        rank = supported(terminal)
+    except Exception:
+        return
+    if RANK[charset()] <= rank:
+        return
+    cfg['graphics']['charset'] = BY_RANK[rank]
+    cfg.save()
+    STATE['notice'] = 'Characters set to %s to suit this terminal (Settings > Graphics)' % CHARSETS[BY_RANK[rank]]
 
 
 def ramp(f):
@@ -103,18 +180,22 @@ def table(level):
              '╭': '┌', '╮': '┐', '╯': '┘', '╰': '└', '╌': '─', '╍': '─', '┄': '─', '┅': '─', '┆': '│', '┇': '│',
              '▖': '▄', '▗': '▄', '▘': '▀', '▝': '▀', '▙': '█', '▛': '█', '▜': '█', '▟': '█', '▚': '▒', '▞': '▒',
              '▁': '_', '▂': '▄', '▃': '▄', '▅': '█', '▆': '█', '▇': '█', '▉': '█', '▊': '█', '▋': '▌', '▍': '▌', '▎': '▌', '▏': '▌',
-             '\U0001f7a5': '+', '■': '█', '▪': '·', '•': '·', '●': '█', '○': 'o', '◆': '+', '◇': '+'}
-    if level == 1:
+             '\U0001f7a5': '+', '╱': '/', '╲': '\\', '▲': '^', '⚑': 'F', '■': '█', '▪': '·', '•': '·', '●': '█', '○': 'o', '◆': '+', '◇': '+'}
+    if level in (BASIC, PLAIN):
         for k, v in heavy.items():
             t[ord(k)] = v
         return t
     ascii_map = {'█': '#', '▓': '%', '▒': '+', '░': '.', '▀': '"', '▄': '_', '▌': '[', '▐': ']', '·': '.', '─': '-', '│': '|', '═': '=', '║': '|',
                  '┌': '+', '┐': '+', '└': '+', '┘': '+', '├': '+', '┤': '+', '┬': '+', '┴': '+', '┼': '+',
                  '╔': '+', '╗': '+', '╚': '+', '╝': '+', '╠': '+', '╣': '+', '╦': '+', '╩': '+', '╬': '+'}
+    if level == BLOCKS:
+        for k in '█▀▄▌▐':
+            del ascii_map[k]
     for k, v in heavy.items():
         t[ord(k)] = ascii_map.get(v, v)
     for k, v in ascii_map.items():
         t[ord(k)] = v
+    t[0xa0] = ' '
     return t
 
 
@@ -149,7 +230,8 @@ def apply(session):
     STATE['color'] = mode
     level = charset()
     STATE['table'] = table(level) if level else None
-    STATE['loose'] = level == 2
+    STATE['loose'] = level == ASCII
+    ft.set_plain(level in (ASCII, PLAIN))
     STATE['cache'].clear()
     try:
         session.no_color = True if mode == NONE else None

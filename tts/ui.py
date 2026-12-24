@@ -1,7 +1,7 @@
 import math
 
 from . import figtext as ft
-from .config import cfg, RESERVED_KEYS
+from .config import cfg, RESERVED_KEYS, MOUSE_BUTTONS
 from .keys import text_of
 from .util import iround, rgb, mix, ansi_fg, RESET
 
@@ -46,6 +46,9 @@ def tint(kind):
     return readable(mix(th['accent'], (170, 172, 180), 0.55), bg, 6.0)
 
 
+PANEL_ALPHA = 0.75
+
+
 def panel_color():
     return mix(cfg.theme['sky'], (0, 0, 0), 0.45)
 
@@ -63,7 +66,7 @@ class UI:
     def h(self):
         return self.scene.dimy
 
-    def add(self, text, sx, sy, fg=None, z=100, alpha=None, font=None, shadow=False, bg=None):
+    def add(self, text, sx, sy, fg=None, z=100, alpha=None, font=None, shadow=False, bg=None, bgalpha=None):
         if font and text:
             text = ft.block(text, font)
         if bg is not None:
@@ -77,9 +80,11 @@ class UI:
         o.noshare = True
         if bg is not None:
             o.transform.bg = bg
+        if bgalpha is not None:
+            o.transform.bgalpha = bgalpha
         o.sx, o.sy = sx, sy
         o.font = font
-        o.sh = self.scene.obj().create(text, 0, 0, fg=shadow_color(), z=z - 1) if shadow else None
+        o.sh = self.scene.obj().create(' ' if ft.plain_only() else text, 0, 0, fg=shadow_color(), z=z - 1) if shadow else None
         if o.sh is not None:
             o.sh.noshare = True
         self.objs.append(o)
@@ -131,7 +136,7 @@ class UI:
         if o.transform.text != s:
             o.transform.text = s
             if o.sh is not None:
-                o.sh.transform.text = s
+                o.sh.transform.text = ' ' if ft.plain_only() else s
 
 
 # ---------------------------------------------------------------- MENU WIDGET
@@ -201,7 +206,7 @@ class Menu:
     def item_h(self, it, font=None):
         f = font or self.font
         if it['kind'] == 'sep':
-            if f == ft.PLAIN:
+            if f == ft.PLAIN or ft.plain_only():
                 return 1
             return ft.height(ft.S) + 2 if it['label'] else 2
         return ft.height(f) + ft.gap(f)
@@ -231,7 +236,7 @@ class Menu:
         if k == 'text':
             return ['n' * (it['maxlen'] + 1)]
         if k == 'key':
-            return [' / '.join(k_.upper() for k_ in cfg['controls'][it['action']]), 'press a key...']
+            return ['[PRESS...] [PRESS...]']
         if k == 'slot':
             return ['[X]'] if it.get('delete') else ['']
         return ['']
@@ -333,7 +338,7 @@ class Menu:
         if self.title:
             self.title_o = ui.add(self.title.upper(), 0, 0, fg=self.accent, z=self.z, font=self.tfont, shadow=True)
         blank = '\n'.join([' ' * self.width] * (self.total + 1))
-        self.back_o = ui.add(blank, 0, 0, z=self.z - 3, bg=panel_color(), alpha=0.9)
+        self.back_o = ui.add(blank, 0, 0, z=self.z - 3, bg=panel_color(), bgalpha=PANEL_ALPHA)
         self.edge_o = ui.add('\n'.join(['\u2588'] * (self.total + 1)), 0, 0, fg=rgb(self.accent, 0.55), z=self.z - 2)
         self.foot_o = ui.add('', 0, 0, fg=tint('dim'), z=self.z)
         self.pos_o = ui.add('', 0, 0, fg=rgb(self.accent, 0.8), z=self.z)
@@ -478,14 +483,30 @@ class Menu:
                     b -= 1
             return v[a:c] + '|' + v[c:b]
         if k == 'key':
-            if self.capture is it:
-                return 'press a key...'
-            return ' / '.join(k_.upper() for k_ in cfg['controls'][it['action']])
+            return self.key_text(it, room)
         if k == 'slot':
             if not it.get('delete'):
                 return ''
             return '[X]' if self.zone and self.items[self.sel] is it else ' X '
         return ''
+
+    def key_text(self, it, room):
+        selected = self.items[self.sel] is it
+        col = self.zone if selected else 0
+        names = ['-' if k_ == 'none' else k_.upper() for k_ in cfg.binds(it['action'])]
+        if self.capture is it:
+            names[col] = 'PRESS...'
+        marked = ['[%s]' % n if selected and i == col else n for i, n in enumerate(names)]
+        if self.inner - 4 >= 46:
+            cells = [n.center(10) for n in marked]
+            text = ' '.join(cells)
+        else:
+            cells = marked
+            text = '/'.join(cells)
+        it['split'] = ft.width(cells[1], self.font)
+        if room is not None and ft.width(text, self.font) > room:
+            text = '%d:%s' % (col + 1, names[col])
+        return text
 
     def alive(self):
         return bool(self.rows) and all(getattr(o, 'transform', None) is not None for o in self.rows)
@@ -537,9 +558,11 @@ class Menu:
         self.ui.text(self.hint_o, hint)
         room = self.inner - 2 * self.PAD + 6
         if self.capture is not None:
-            opts = ['Press the new key     Esc cancels', 'Press the new key', 'New key?']
+            opts = ['Press a key or mouse button     Del clears     Esc cancels', 'Press key or button', 'New key?']
         elif self.editing is not None:
             opts = ['Type to edit     Enter confirms     Esc done', 'Type     Enter confirms', 'Enter confirms']
+        elif self.items and self.items[self.sel]['kind'] == 'key':
+            opts = ['Left/Right column     Enter rebind     Del clear     Esc back', 'Left/Right  Enter  Del  Esc', 'Enter  Del  Esc']
         else:
             opts = ['Up/Down choose     Left/Right change     Enter select     Esc back', 'Up/Down  Left/Right  Enter  Esc back', 'Arrows  Enter  Esc']
         foot = next((o for o in opts if len(o) <= room), opts[-1][:max(0, room)])
@@ -550,14 +573,15 @@ class Menu:
         n = len(self.items)
         if not n:
             return
-        if d:
-            self.zone = 0
+        was = self.items[self.sel]['kind']
         for _ in range(n):
             self.sel = (self.sel + d) % n if d else self.sel
             if self.items[self.sel]['kind'] != 'sep':
                 break
             if d == 0:
                 d = 1
+        if d and (was != 'key' or self.items[self.sel]['kind'] != 'key'):
+            self.zone = 0
         self.ensure_visible()
         self.layout()
         self.refresh()
@@ -571,7 +595,7 @@ class Menu:
             self.refresh()
             if self.on_change:
                 self.on_change()
-        elif it['kind'] == 'slot' and it.get('delete'):
+        elif it['kind'] == 'key' or it['kind'] == 'slot' and it.get('delete'):
             zone = 1 if d > 0 else 0
             if zone != self.zone:
                 self.zone = zone
@@ -608,20 +632,21 @@ class Menu:
 
     def key(self, k):
         if self.capture is not None:
-            it = self.capture
-            self.capture = None
-            if k in RESERVED_KEYS:
+            if k == 'esc':
+                self.capture = None
+                self.refresh()
+            elif k in ('backspace', 'delete'):
+                self.assign('none')
+            elif k in RESERVED_KEYS:
+                self.capture = None
                 self.sfx.play('ui_deny', 0.6)
-            elif k != 'esc':
-                k = str(k)
-                binds = cfg['controls'][it['action']]
-                for a, lst in cfg['controls'].items():
-                    if a != it['action'] and k in lst:
-                        lst.remove(k)
-                        if not lst:
-                            lst.append('none')
-                binds[:] = [k] + [b for b in binds[1:] if b != k]
-                self.sfx.play('ui_select', 0.6)
+                self.refresh()
+            else:
+                self.assign(str(k))
+            return True
+        if k == 'delete' and self.editing is None and self.items and self.items[self.sel]['kind'] == 'key':
+            cfg.bind(self.items[self.sel]['action'], self.zone, 'none')
+            self.sfx.play('ui_select', 0.6)
             self.refresh()
             return True
         if self.editing is not None:
@@ -678,6 +703,12 @@ class Menu:
             return False
         return True
 
+    def assign(self, key):
+        it, self.capture = self.capture, None
+        cfg.bind(it['action'], self.zone, key)
+        self.sfx.play('ui_select', 0.6)
+        self.refresh()
+
     def row_at(self, x, y):
         if not (self.x <= x < self.x + self.width):
             return None
@@ -692,12 +723,20 @@ class Menu:
 
     def zone_at(self, i, x):
         it = self.items[i]
+        edge = self.rows[i].sx + self.inner - 4
+        if it['kind'] == 'key':
+            return 1 if x >= edge - it.get('split', 0) else 0
         if it['kind'] != 'slot' or not it.get('delete'):
             return 0
-        edge = self.rows[i].sx + self.inner - 4
         return 1 if x >= edge - ft.width('[X]', self.font) - 1 else 0
 
     def mouse(self, x, y, ev, btn_=0):
+        if self.capture is not None:
+            if ev == 'click':
+                name = next((n for n, b in MOUSE_BUTTONS.items() if b == btn_), None)
+                if name:
+                    self.assign(name)
+            return True
         if ev == 'wheel':
             if self.editing is not None or not self.items or not btn_:
                 return True

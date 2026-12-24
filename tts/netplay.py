@@ -7,7 +7,7 @@ from .editor import Editor
 from .ui import Menu, btn
 from .util import CLK, clamp, rgb
 
-EDITOR_KEYS = ('b', 'm', '[', ']', '=', '-', 'n', 'h')
+EDITOR_ACTIONS = ('tool_next', 'tool_item', 'size_down', 'size_up', 'cleanup', 'god')
 EDGE = ('jump', 'atk_edge', 'kick', 'reload', 'grenade', 'drop', 'ragdoll', 'use')
 HELD = ('mv', 'jump_held', 'down', 'atk', 'parry')
 SYNC_NAME = 'tts'
@@ -111,7 +111,7 @@ class MPHost:
         ed = data.get('d')
         if isinstance(ed, dict):
             for k in ed.get('k') or ():
-                if k in EDITOR_KEYS:
+                if k in EDITOR_ACTIONS:
                     rem.ed_keys.add(k)
             m = ed.get('m')
             if isinstance(m, (list, tuple)) and len(m) == 2:
@@ -275,7 +275,7 @@ class MPHost:
             game.interact(f)
             rem.hint = game.msg_hint
             if game.mode == 'play' and game.near_exit(f):
-                rem.hint = '[%s] EXTRACT' % cfg['controls']['use'][0].upper()
+                rem.hint = '[%s] EXTRACT' % cfg.label('use')
                 if f.intent['use'] and game.loading is None:
                     game.run_loading('SECTOR %d' % (game.depth + 1), game.finish_level)
             game.msg_hint = saved
@@ -435,11 +435,10 @@ class ClientView:
         return self.rscene
 
     def down(self, action):
-        inp = self.session.inp
-        return any(inp.held(k) for k in cfg['controls'][action])
+        return cfg.held(self.session.inp, action)
 
     def edge(self, action):
-        return any(k in self.app.pressed for k in cfg['controls'][action])
+        return cfg.pressed(self.app.pressed, self.app.clicked, action)
 
     def key(self, k):
         if self.menu is not None:
@@ -465,7 +464,7 @@ class ClientView:
             self.menu.mouse(x, y, ev, data)
             return
         self.mouse_pos = (x, y)
-        if ev == 'move':
+        if ev in ('move', 'click'):
             self.moved = True
         if ev == 'wheel':
             self.wheel = 1 if (data or 0) >= 0 else -1
@@ -475,20 +474,19 @@ class ClientView:
     def read_input(self):
         rs = self.rscene
         inp = self.session.inp
-        clicked = self.app.clicked
         held = {}
         edges = []
         mv = (1 if self.down('right') else 0) - (1 if self.down('left') else 0)
         held['mv'] = mv
         held['jump_held'] = self.down('jump')
         held['down'] = self.down('crouch')
-        held['atk'] = self.down('attack') or inp.mouseheld(0)
-        held['parry'] = self.down('parry') or inp.mouseheld(2)
+        held['atk'] = self.down('attack')
+        held['parry'] = self.down('parry')
         if self.edge('jump'):
             edges.append('jump')
-        if self.edge('attack') or clicked.get(0):
+        if self.edge('attack'):
             edges.append('atk_edge')
-        if self.edge('kick') or clicked.get(1):
+        if self.edge('kick'):
             edges.append('kick')
         for act in ('reload', 'grenade', 'drop', 'ragdoll', 'use'):
             if self.edge(act):
@@ -524,8 +522,8 @@ class ClientView:
         self.aim = aim
         msg = dict(h=held, e=edges, a=[aim[0], aim[1]], s=swap)
         if sandbox:
-            msg['d'] = dict(k=[k for k in EDITOR_KEYS if k in self.app.pressed], m=[inp.mouseheld(0), inp.mouseheld(2)],
-                            c=[bool(clicked.get(0)), bool(clicked.get(2))], w=wheel)
+            msg['d'] = dict(k=[a for a in EDITOR_ACTIONS if self.edge(a)], m=[self.down('tool_fire'), self.down('tool_alt')],
+                            c=[self.edge('tool_fire'), self.edge('tool_alt')], w=wheel)
         self.node.send('input', msg)
 
     aim_face = 0

@@ -27,6 +27,19 @@ _SUBS = str.maketrans({'\u25c0': '<', '\u25b6': '>', '\u00b7': '.', '\u25c6': '*
                        '\u2699': '*', '\u2691': 'F', '\u25b2': '^', '\u25a0': '#', '\u25ba': '>', '\u25c4': '<', '\u2022': '*',
                        '\u00a0': ' ', '\t': ' '})
 _figs = {}
+_plain_only = False
+
+
+def plain_only():
+    return _plain_only
+
+
+def set_plain(flag):
+    global _plain_only
+    if flag != _plain_only:
+        _plain_only = flag
+        height.cache_clear()
+        rows.cache_clear()
 
 
 def _fig(font):
@@ -79,7 +92,7 @@ def _mini(line):
 
 
 def _raw(line, font):
-    if font == PLAIN:
+    if font == PLAIN or _plain_only:
         return [line]
     if font == S:
         return _mini(line)
@@ -117,7 +130,7 @@ def rows(text, font=None):
 
 def gap(font=None):
     font = font or BODY
-    if font == PLAIN:
+    if font == PLAIN or _plain_only:
         return 0
     return 2 if font in (XL, L) else 1
 

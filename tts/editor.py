@@ -1,7 +1,7 @@
 import math
 import random
 
-from .config import cfg
+from .config import cfg, SANDBOX_ACTIONS
 from .data import FIGHTERS, WEAPONS, BRUSH_MATS, MATERIALS
 from .ui import Menu, btn, choice, sep, toggle
 from .util import px, PX, CLK, clamp
@@ -63,7 +63,12 @@ class Editor:
         g = self.game
         if self.owner is not None:
             return self.cursor or (0, 0)
-        mx, my = g.mouse
+        if g.mouse_moved:
+            mx, my = g.mouse
+        elif self.free_cam:
+            mx, my = g.scene.dimx // 2, g.scene.dimy // 2
+        else:
+            return tuple(g.player.intent['aim'])
         return g.scene.camx + mx, g.scene.camy - my
 
     @property
@@ -73,11 +78,6 @@ class Editor:
 
     # ------------------------------------------------------------ INPUT
     def mouse(self, x, y, ev, data):
-        if ev == 'click':
-            if data == 0:
-                self.clicked = True
-            elif data == 2:
-                self.rclicked = True
         if ev == 'wheel' and self.game.menu is None:
             if self.tool == 'fight':
                 return                      # the wheel swaps weapons as usual
@@ -87,51 +87,52 @@ class Editor:
                 self.idx += data
             self.game.wheel_swap = False
 
-    def update(self, keys=None, left=None, right=None):
+    def update(self, actions=None, left=None, right=None):
         g = self.game
         remote = self.owner is not None
-        keys = g.app.pressed if keys is None else keys
-        inp = g.session.inp
         pl = self.player()
-        if 'tab' in keys and not remote:
+        if not remote:
+            ok = not g.input_locked()
+            actions = {a for a in SANDBOX_ACTIONS if g.edge(a, ok)}
+            left, right = g.down('tool_fire', ok), g.down('tool_alt', ok)
+            self.clicked, self.rclicked = 'tool_fire' in actions, 'tool_alt' in actions
+        if 'palette' in actions and not remote:
             self.open_palette()
             return
-        if 'b' in keys:
+        if 'tool_next' in actions:
             self.tool = TOOLS[(TOOLS.index(self.tool) + 1) % len(TOOLS)]
             g.sfx.play('tool', 0.6)
-        if 'm' in keys:
+        if 'tool_item' in actions:
             if self.tool == 'draw':
                 self.mat = (self.mat + 1) % len(BRUSH_MATS)
             else:
                 self.idx += 1
             g.sfx.play('tool', 0.5)
-        if '[' in keys or '-' in keys:
+        if 'size_down' in actions:
             self.size = max(1, self.size - 1)
-        if ']' in keys or '=' in keys:
+        if 'size_up' in actions:
             self.size = min(10, self.size + 1)
-        if 't' in keys and not remote:
+        if 'slowmo' in actions and not remote:
             self.scale_i = (self.scale_i + 1) % len(SCALES)
             g.scene.framerate = CLK.fps * SCALES[self.scale_i]
             g.sfx.play('tool', 0.5)
-        if 'h' in keys and pl:
+        if 'god' in actions and pl:
             pl.god = not pl.god
             if not remote:
                 cfg['sandbox']['god'] = pl.god
             g.log('God mode %s' % ('ON' if pl.god else 'OFF'), (255, 230, 120), 2)
-        if 'v' in keys and not remote:
+        if 'camera' in actions and not remote:
             self.free_cam = not self.free_cam
             self.cam = g.camera_center()
-        if 'n' in keys:
+        if 'cleanup' in actions:
             self.cleanup()
         if self.free_cam and not remote:
             sp = 2.2
             cx, cy = self.cam
-            cx += (inp.held('d') - inp.held('a')) * sp * 1.5
-            cy += (inp.held('w') - inp.held('s')) * sp
+            cx += (g.down('right') - g.down('left')) * sp * 1.5
+            cy += (g.down('jump') - g.down('crouch')) * sp
             self.cam = (cx, cy)
         x, y = self.world_pos()
-        if left is None:
-            left, right = inp.mouseheld(0), inp.mouseheld(2)
         if self.tool == 'draw':
             if left and not (self.last_paint and abs(self.last_paint[0] - x) < 2 and abs(self.last_paint[1] - y) < 1.5):
                 self.paint(x, y)
