@@ -106,6 +106,7 @@ class World:
     def set_theme(self, name):
         self.theme_name = name if name in THEMES else 'neon'
         self.theme = THEMES[self.theme_name]
+        self.art = term.ascii_art()
 
     def color(self, key):
         return self.theme.get(key, (200, 200, 200))
@@ -150,6 +151,19 @@ class World:
                 cells.append((code, (term.ART.get(mat) or term.ramp(f)) if art else ch))
             rows.append(self.merge_row(cells))
         return '\n'.join(rows)
+
+    def reskin(self):
+        self.art = term.ascii_art()
+        mode = cfg['graphics']['ground']
+        if mode == 0:
+            return
+        for o in self.terrain + self.debris:
+            t = getattr(o, 'transform', None)
+            mat = getattr(o, 'mat', None)
+            if t is None or mat not in MATERIALS:
+                continue
+            plain = ''.join(c if c in ' \n' else '█' for c in ANSI_RE.sub('', t.vtext))
+            t.text = self.shade_text(mat, plain, int(round(t.x)), int(round(t.y)), mode)
 
     def add_solid(self, mat, x, y, text, anchored=True):
         mode = cfg['graphics']['ground']
@@ -595,6 +609,9 @@ class World:
                 if ph.solid and not ph.phantom and (cx, cy) in ph.getpixels():
                     return True
         return False
+
+    def wall_at(self, x, y):
+        return any((x, y) in s for s in self.wall_sets(x, x, y, y))
 
     def wall_sets(self, x0, x1, y0, y1):
         sets = []

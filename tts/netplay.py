@@ -1,10 +1,10 @@
-import math
 
 from ttyengine import net
 
 from .config import cfg
 from .editor import Editor
 from .ui import Menu, btn
+from .aim import KeyAim
 from .util import CLK, clamp, rgb
 
 EDITOR_ACTIONS = ('tool_next', 'tool_item', 'size_down', 'size_up', 'cleanup', 'god')
@@ -350,7 +350,7 @@ class ClientView:
         self.over = None
         self.gone = False
         self.moved = False
-        self.aim_a = 0.0
+        self.keyaim = KeyAim()
         self.face = 1
         self.menu = None
         self.lines = {}
@@ -500,25 +500,20 @@ class ClientView:
         if self.edge('swap') or (wheel and not sandbox):
             swap = 'next'
         t = self.target or (0.0, 0.0)
-        al, ar = self.down('aim_left'), self.down('aim_right')
-        if any(self.edge(a) for a in ('aim_up', 'aim_down', 'aim_left', 'aim_right')):
+        up, dn, al, ar = (self.down('aim_' + n) for n in ('up', 'down', 'left', 'right'))
+        if any(self.edge('aim_' + n) for n in ('up', 'down', 'left', 'right')):
             self.moved = False
+        if mv:
+            self.face = mv
+        tool = sandbox and not self.hud.get('tool', 'FIGHT').startswith('FIGHT')
         if self.moved and rs is not None:
             aim = (rs.camx + self.mouse_pos[0], rs.camy - self.mouse_pos[1])
+        elif tool and rs is not None:
+            aim = self.keyaim.cursor(rs, t, self.aim or t, al, ar, up, dn)
+        elif rs is not None:
+            aim = self.keyaim.fight(rs, (t[0], t[1] + 1), self.face, mv, al, ar, up, dn)
         else:
-            if self.down('aim_up'):
-                self.aim_a = clamp(self.aim_a + 0.1, -1.2, 1.2)
-            if self.down('aim_down'):
-                self.aim_a = clamp(self.aim_a - 0.1, -1.2, 1.2)
-            if al != ar:
-                self.aim_face = -1 if al else 1
-            elif mv and mv != self.last_mv:
-                self.aim_face = 0
-            if mv:
-                self.face = mv
-            face = self.aim_face or self.face
-            aim = (t[0] + face * 25, t[1] + math.tan(self.aim_a) * 13)
-        self.last_mv = mv
+            aim = t
         self.aim = aim
         msg = dict(h=held, e=edges, a=[aim[0], aim[1]], s=swap)
         if sandbox:
@@ -526,8 +521,6 @@ class ClientView:
                             c=[self.edge('tool_fire'), self.edge('tool_alt')], w=wheel)
         self.node.send('input', msg)
 
-    aim_face = 0
-    last_mv = 0
     aim = None
 
     def camera(self):

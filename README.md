@@ -44,6 +44,8 @@ On start the game checks what the terminal can show and lowers **Characters** if
 a glyph missing from its font, so lower it by hand if you still see boxes or question marks. *None* turns colour off
 and draws the world as ASCII art, shading the ground with a character ramp instead of colour.
 
+Settings > Controls has **Aim sensitivity** and **Cursor sensitivity** for keyboard play.
+
 ## Menus
 
 - **Singleplayer** opens the side menu. Its first row, **Mode**, switches between **Campaign** (three save slots, each
@@ -103,7 +105,7 @@ Every action has a primary and a secondary bind (Settings, Controls).
 | Drop held item | K (one grenade at a time; guns keep their ammo) |
 | Switch weapon | wheel, Q, 1 2 3 |
 | Go limp (ragdoll) | X |
-| Aim without a mouse (real TTY) | Up / Down tilt the aim, Left / Right turn it |
+| Aim without a mouse (real TTY) | Up / Down turn the aim around a circle, Left / Right switch sides |
 | Pause (Resume, How to play, Settings, Save & quit) | Esc |
 
 Keys 1 2 3, Esc, Enter, Backspace and Delete are reserved. A key or mouse button can be bound to one action only,
@@ -127,7 +129,7 @@ Fall damage only starts after the first landing, and enemies do not notice you u
 | Free camera (moves with the movement keys) | V |
 | Slow motion, god mode, clean up corpses and debris | T, H, N |
 
-Tools: draw, spawn, blast, grab and throw, teleport. Without a mouse, tools act where the aim keys point. While a tool
+Tools: draw, spawn, blast, grab and throw, teleport. Without a mouse, the aim keys move a cursor that the tools act on. While a tool
 other than fight is selected, binds shared with Tool fire or Tool erase drive the tool instead of your weapon.
 
 ## Multiplayer (co-op)

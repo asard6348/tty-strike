@@ -38,6 +38,7 @@ DEFAULTS = {
         'size_down': ['[', '-'], 'size_up': [']', '='], 'palette': ['tab', 'none'], 'camera': ['v', 'none'],
         'slowmo': ['t', 'none'], 'god': ['h', 'none'], 'cleanup': ['n', 'none'],
     },
+    'aim': {'aim': 2, 'cursor': 2},
     'gameplay': {
         'difficulty': 1, 'enemies': 1, 'friendly_fire': False, 'destruction': 2,
         'dismember': True, 'allies': 2, 'neutrals': 1, 'world_size': 1,
@@ -52,6 +53,8 @@ DEFAULTS = {
         'damage': 0, 'melee_kills': 0, 'explosions': 0,
     },
 }
+
+SPEEDS = [0.4, 0.65, 1.0, 1.5, 2.2]
 
 THEMES = {
     'neon': {'accent': (0, 230, 255), 'alt': (255, 60, 200), 'sky': (6, 8, 20), 'sky2': (14, 10, 40),

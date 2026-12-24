@@ -14,6 +14,8 @@ from .gen import generate, H, START_GAP, SCALE
 from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
 from .netplay import MPHost
+from . import term
+from .aim import KeyAim
 from .util import CLK, tune_gc, PX, clamp, rnd, rgb, mix, fmt_time, lerp
 from .world import World
 
@@ -64,15 +66,13 @@ class Game:
         self.accum = 0.0
         self.mouse = (60, 15)
         self.mouse_moved = False
-        self.aim_a = 0.0
+        self.keyaim = KeyAim()
         self.free_cam = False
         self.closed = False
         self.time_scale = 1.0
         self.fade = 0
         self.loading = None
         self.calm = 0
-        self.aim_face = 0
-        self.last_mv = 0
         self.input_lock_on = False
         self.lock_min = self.lock_max = 0.0
         scene = self.scene
@@ -444,25 +444,44 @@ class Game:
             swap = 'next'
         it['swap'] = swap
         cx, cy = pl.center()
-        # keyboard aiming (real TTY without a mouse): any aim key takes the aim back from the mouse
-        al, ar = self.down('aim_left'), self.down('aim_right')
-        if any(self.edge(a) for a in ('aim_up', 'aim_down', 'aim_left', 'aim_right')):
+        up, dn, al, ar = (self.down('aim_' + n) for n in ('up', 'down', 'left', 'right'))
+        if self.aim_pressed():
             self.mouse_moved = False
         if self.mouse_moved:
             mx, my = self.mouse
             it['aim'] = (sc.camx + mx, sc.camy - my)
+        elif tool:
+            it['aim'] = self.keyaim.point or (cx + pl.face * 25, cy)
         else:
-            if self.down('aim_up'):
-                self.aim_a = clamp(self.aim_a + 0.1, -1.2, 1.2)
-            if self.down('aim_down'):
-                self.aim_a = clamp(self.aim_a - 0.1, -1.2, 1.2)
-            if al != ar:
-                self.aim_face = -1 if al else 1
-            elif it['mv'] and it['mv'] != self.last_mv:
-                self.aim_face = 0               # turning to walk the other way aims forward again
-            face = self.aim_face or pl.face
-            it['aim'] = (cx + face * 25, cy + math.tan(self.aim_a) * 13)
-        self.last_mv = it['mv']
+            foes = [f.center() for f in self.fighters if not f.dead and f.team == 1]
+
+            def blocked(x, y):
+                return self.world.wall_at(int(x), int(y)) or any(abs(fx - x) < 2.5 and abs(fy - y) < 3 for fx, fy in foes)
+
+            it['aim'] = self.keyaim.fight(sc, (cx, cy + 1), pl.face, it['mv'], al, ar, up, dn, blocked)
+
+    def aim_pressed(self):
+        return any(self.edge('aim_' + n) for n in ('up', 'down', 'left', 'right'))
+
+    def update_cursor(self):
+        sc = self.scene
+        ka = self.keyaim
+        start = None
+        if self.mouse_moved:
+            if not self.aim_pressed():
+                ka.offset = ka.point = None
+                return
+            start = (sc.camx + self.mouse[0], sc.camy - self.mouse[1])
+            self.mouse_moved = False
+            ka.offset = None
+        if self.editor.free_cam:
+            anchor = (sc.camx + sc.dimx // 2, sc.camy - sc.dimy // 2)
+            start = start or anchor
+        else:
+            anchor = self.player.center()
+            start = start or self.player.intent['aim']
+        al, ar, up, dn = (self.down('aim_' + n) for n in ('left', 'right', 'up', 'down'))
+        ka.cursor(sc, anchor, start, al, ar, up, dn)
 
     def neutral(self, pl):
         it = pl.intent
@@ -739,10 +758,16 @@ class Game:
                 self.log('Took %s' % w['name'], (255, 240, 160), 2)
 
     def interact(self, pl):
-        if not pl.intent['use'] or pl.ko_t > 0:
+        if pl.ko_t > 0:
             return
         cx, cy = pl.center()
         lv = self.world.lever_near(cx, cy)
+        if not pl.intent['use']:
+            near = [f for f in self.fighters if not f.dead and f.team == 2 and not f.rescued
+                    and abs(f.center()[0] - cx) < 7 and abs(f.center()[1] - cy) < 6]
+            if near and lv is None:
+                self.msg_hint = '[%s] rescue %s' % (cfg.label('use'), near[0].name)
+            return
         if lv is not None:
             self.world.toggle_door(lv)
             return
@@ -1053,6 +1078,13 @@ class Game:
         self.finish_frame()
 
     # ------------------------------------------------------------ HUD
+    def restyle(self):
+        for o in [v for k, v in self.hud.items() if k != 'logs'] + self.hud.get('logs', []):
+            self.ui.remove(o)
+        self.build_hud()
+        if term.ascii_art() != self.world.art:
+            self.world.reskin()
+
     def build_hud(self):
         ui = self.ui
         t = cfg.theme
@@ -1215,7 +1247,7 @@ class Game:
             cr.sx, cr.sy = self.mouse
             ui.text(cr, '\U0001f7a5')
         elif cfg['graphics']['crosshair'] and self.menu is None and not pl.dead:
-            ax, ay = pl.intent['aim']
+            ax, ay = self.keyaim.point or pl.intent['aim']
             cr.sx, cr.sy = int(ax - sc.camx), int(sc.camy - ay)
             ui.text(cr, '\U0001f7a5')
         else:
@@ -1255,6 +1287,7 @@ class GameSettings(SettingsPanel):
         self.tabs = self.ALL_TABS
         self.tab = 1
         self.pending_rebuild = False
+        self.style = self.current_style()
 
     def build(self, sel=0):
         self.game.open_menu(self.items(), 'Settings', 'settings', on_back=self.back, on_change=self.on_change, uniform=self.other_tabs())
@@ -1270,6 +1303,12 @@ class GameSettings(SettingsPanel):
 
     def on_change(self):
         self.game.fx.apply_cfg()
+        if self.style != self.current_style():
+            self.style = self.current_style()
+            sel = self.game.menu.sel
+            self.game.restyle()
+            self.build(sel)
+            return
         if self.pending_rebuild:
             self.pending_rebuild = False
             self.build(0)

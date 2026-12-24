@@ -712,10 +712,22 @@ class SettingsPanel:
                 btn('Rescan music folder', self.rescan, 'menu*, game*, combat*, sandbox*, gameover*, victory*'),
                 btn('Test sound', lambda: self.sfx.play('explosion', 1.0), 'Plays an explosion at the current effects volume'),
                 self.back_btn()]
-        items = tabs + [sep('Game: primary, secondary')] + [key_bind(n, a) for a, n in ACTION_NAMES]
+        items = tabs + [sep('Game: primary, secondary')]
+        for a, n in ACTION_NAMES:
+            items.append(key_bind(n, a))
+            if a == 'aim_right':
+                items += [self.speed_choice('Aim sensitivity', 'aim', 'How fast the aim keys turn your weapon'),
+                          self.speed_choice('Cursor sensitivity', 'cursor', 'How fast the aim keys move the sandbox cursor')]
         items += [sep('Sandbox')] + [key_bind(n, a) for a, n in SANDBOX_NAMES]
         items += [sep('Wheel: weapon or tool size'), btn('Reset controls', self.reset_controls, 'Restore the default keys'), self.back_btn()]
         return items
+
+    def speed_choice(self, label, key, desc):
+        return choice(label, lambda: cfg['aim'][key], lambda i: cfg['aim'].__setitem__(key, i), ['Very low', 'Low', 'Normal', 'High', 'Very high'], desc)
+
+    def current_style(self):
+        gr = cfg['graphics']
+        return gr['color'], gr['charset'], gr['theme']
 
     def set_term(self, key):
         def fn(i):
@@ -742,32 +754,34 @@ class SettingsPanel:
         cfg.save()
 
     def reset_all(self):
-        for s in ('graphics', 'audio', 'controls', 'gameplay', 'sandbox'):
+        for s in ('graphics', 'audio', 'controls', 'aim', 'gameplay', 'sandbox'):
             cfg.reset(s)
         self.build()
 
     def reset_controls(self):
         cfg.reset('controls')
+        cfg.reset('aim')
         self.build()
 
 
 class Settings(SettingsPanel):
-    def __init__(self, app):
+    def __init__(self, app, tab=1, sel=None):
         self.app = app
         self.ui = app.ui
         self.sfx = app.sfx
         self.scene = app.scene
-        self.tab = 1
+        self.tab = tab
         self.tabs = self.ALL_TABS
         self.menu = None
-        self.theme_name = cfg['graphics']['theme']
+        self.style = self.current_style()
+        self.reload = False
         sc = self.scene
         sc.bgcolor = cfg.theme['sky']
         sc.ambient = 1.0
         ft.configure(sc.dimy)
         self.header = self.ui.add('SETTINGS', 4, 1, fg=cfg.theme['accent'], z=60, font=ft.TITLE, shadow=True)
         self.note = self.ui.add('', 4, sc.dimy - 2, fg=tint('text'), z=60)
-        self.build()
+        self.build(sel)
 
     def build(self, sel=None):
         if self.menu is not None:
@@ -793,21 +807,10 @@ class Settings(SettingsPanel):
         self.menu.refresh()
         self.ui.text(self.note, '')
 
-    def retheme(self):
-        th = cfg.theme
-        self.scene.bgcolor = th['sky']
-        self.header.transform.fg = th['accent']
-        if self.header.sh is not None:
-            self.header.sh.transform.fg = shadow_color()
-        self.note.transform.fg = tint('text')
-        self.build()
-
     def on_change(self):
-        if self.theme_name != cfg['graphics']['theme']:
-            self.theme_name = cfg['graphics']['theme']
-            self.retheme()
-            return
-        if getattr(self, 'pending_rebuild', False):
+        if self.style != self.current_style():
+            self.reload = True
+        elif getattr(self, 'pending_rebuild', False):
             self.pending_rebuild = False
             self.build(0)
 
@@ -822,6 +825,10 @@ class Settings(SettingsPanel):
         self.menu.mouse(x, y, ev, data)
 
     def update(self):
+        if self.reload:
+            tab, sel = self.tab, self.menu.sel
+            self.app.swap(lambda: Settings(self.app, tab, sel))
+            return
         self.ui.sync()
 
     def destroy(self):

@@ -23,3 +23,8 @@
 - With the biome set to Random, every extraction leads to a different biome.
 - On start the game checks which symbols the terminal can show and lowers the Characters setting if needed.
 - New Blocks and Plain text character sets; ASCII now writes all text in normal letters.
+- Changing Colors, Characters or Theme rebuilds the screen at once, fixing garbled menus.
+- A hint shows how to rescue a civilian.
+- Aim keys turn the aim around a circle, up to straight up and down; the crosshair sits on the wall or enemy in the way and turns slower the farther it is.
+- In sandbox tools the aim keys move a free cursor.
+- Aim and cursor sensitivity settings.

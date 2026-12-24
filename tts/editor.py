@@ -65,6 +65,8 @@ class Editor:
             return self.cursor or (0, 0)
         if g.mouse_moved:
             mx, my = g.mouse
+        elif g.keyaim.point is not None:
+            return g.keyaim.point
         elif self.free_cam:
             mx, my = g.scene.dimx // 2, g.scene.dimy // 2
         else:
@@ -124,6 +126,7 @@ class Editor:
         if 'camera' in actions and not remote:
             self.free_cam = not self.free_cam
             self.cam = g.camera_center()
+            g.keyaim.offset = g.keyaim.point = None
         if 'cleanup' in actions:
             self.cleanup()
         if self.free_cam and not remote:
@@ -132,6 +135,8 @@ class Editor:
             cx += (g.down('right') - g.down('left')) * sp * 1.5
             cy += (g.down('jump') - g.down('crouch')) * sp
             self.cam = (cx, cy)
+        if not remote and self.tool != 'fight' and g.menu is None and pl:
+            g.update_cursor()
         x, y = self.world_pos()
         if self.tool == 'draw':
             if left and not (self.last_paint and abs(self.last_paint[0] - x) < 2 and abs(self.last_paint[1] - y) < 1.5):
