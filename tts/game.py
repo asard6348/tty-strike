@@ -671,8 +671,6 @@ class Game:
         sc = self.scene
         if self.closed or self.player is None or getattr(self.player.root, 'transform', None) is None:
             return
-        if self.mp is not None:
-            self.mp.push()
         for f in self.fighters:
             if f.fig is not None and not f.dead and not f.sleeping and f.box_on:
                 f.sync_body()
@@ -705,6 +703,8 @@ class Game:
         self.world.update_backdrop()
         self.update_hud()
         self.ui.sync()
+        if self.mp is not None:
+            self.mp.push()
 
     # ------------------------------------------------------------ PICKUPS
     def take_item(self, it):

@@ -634,10 +634,10 @@ class World:
     def wall_at(self, x, y):
         return any((x, y) in s for s in self.wall_sets(x, x, y, y))
 
-    def wall_sets(self, x0, x1, y0, y1):
+    def wall_sets(self, x0, x1, y0, y1, kinds=('solid', 'debris')):
         sets = []
         for o in self.scene._broad.near(int(x0) - 1, int(x1) + 1, int(y0) - 1, int(y1) + 1):
-            if getattr(o, 'tk', None) in ('solid', 'debris'):
+            if getattr(o, 'tk', None) in kinds:
                 ph = o.physics
                 if ph.solid and not ph.phantom:
                     sets.append(ph.getpixels())
@@ -676,7 +676,7 @@ class World:
         return clear, wall
 
     def clear_point(self, x0, y0, x1, y1):
-        sets = self.wall_sets(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1))
+        sets = self.wall_sets(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), ('solid', 'debris', 'prop'))
         if not sets:
             return x1, y1
         n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1

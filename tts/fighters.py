@@ -1275,7 +1275,7 @@ class Fighter:
 
     def adapt_aim(self, phi, sx, sy):
         self.blocked = False
-        if self.w['kind'] not in ('gun', 'thrown') or self.scaling:
+        if self.w['kind'] not in ('gun', 'thrown') or self.scaling or self.game.is_human(self):
             self.low_key = None
             return phi
         tt = self.fig.parts['torso'].transform
@@ -1573,7 +1573,8 @@ class Fighter:
         if self.game.is_human(self):
             ax, ay = self.intent['aim']
             power = clamp(math.hypot(ax - cx, (ay - cy) * 2) / 28.0, 0.5, 1.4)
-        self.game.combat.throw(self, slot['id'], cx + math.cos(phi) * 3, cy + 2 + math.sin(phi), phi, power)
+        x, y = self.game.world.clear_point(cx, cy, cx + math.cos(phi) * 3, cy + 2 + math.sin(phi))
+        self.game.combat.throw(self, slot['id'], x, y, phi, power)
         self.cool = CLK.sec(0.5)
         if slot['ammo'] <= 0:
             del self.inv['throw']
