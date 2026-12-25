@@ -251,6 +251,7 @@ class Fighter:
         self.aim_phi = 0.0
         self.hand = (x, y)
         self.muzzle = (x, y)
+        self.hand_ang = None
         self.settling = True        # no fall damage until the first landing after spawning / teleporting
         self.settle_t = 0
         self.settle_ground = 0
@@ -654,6 +655,9 @@ class Fighter:
         face = 1 if math.cos(phi) >= 0 else -1
         if self.atk_t > 0 and self.atk_kind == 'swing':
             rad = math.radians(self.swing_ang)
+            phi = math.atan2(-2.0 * math.cos(rad), -math.sin(rad))
+        elif self.w['kind'] == 'melee' and self.hand_ang is not None:
+            rad = math.radians(self.hand_ang - 90 * face)
             phi = math.atan2(-2.0 * math.cos(rad), -math.sin(rad))
         text = sprite if face == 1 else sprite[::-1]
         if t.text != text:
@@ -1336,6 +1340,7 @@ class Fighter:
         dvx, dvy = -math.sin(rad), -math.cos(rad)
         half = 1.0 if self.spec['size'] == 'normal' else 1.5
         self.hand = (cx + dvx * half * 1.8, cy + dvy * half * 0.9)
+        self.hand_ang = ang
 
     # ------------------------------------------------------------ COMBAT ACTIONS
     def combat_tick(self, phi):
@@ -2333,6 +2338,7 @@ class Machine(Fighter):
         self.aim_phi = 0.0
         self.hand = (x, y)
         self.muzzle = (x, y)
+        self.hand_ang = None
         self.fig = None
         self.phase = 0.0
         self.walk_v = 0.0

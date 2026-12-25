@@ -1106,7 +1106,7 @@ class Game:
         self.hud = {}
         self.vitals = Hud(ui, self.scene)
         self.hud['hint'] = ui.add('', 40, 3, fg=(255, 255, 140), z=120, font=ft.BODY, shadow=True)
-        self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.COMPACT, shadow=True) for i in range(4)]
+        self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.PLAIN, shadow=True) for i in range(4)]
         self.hud['bar'] = ui.add('', 1, self.scene.view.height - 1, fg=rgb(t['accent'], 0.8), z=120)
         self.hud['goal'] = ui.add('', 1, 0, fg=(255, 230, 120), z=120, font=ft.COMPACT, shadow=True)
         self.hud['cross'] = ui.add('\u254b', 0, 0, fg=(255, 255, 255), z=130)
@@ -1249,8 +1249,6 @@ class Game:
         title = ft.TITLE if ft.width('K.I.A.', ft.TITLE) <= W - 2 and not small else ft.PLAIN
         for key, font in (('hint', body), ('over', title), ('goal', compact)):
             h[key].font = font
-        for lg in h['logs']:
-            lg.font = compact
         fb = ft.height(body)
         fc = ft.height(compact)
         top = self.vitals.update(self.hud_state(pl))
@@ -1276,10 +1274,10 @@ class Game:
             if i < len(self.logs):
                 txt, col, ttl = self.logs[-1 - i]
                 o.transform.fg = col
-                ui.text(o, ft.wrap(txt, W - 4, compact)[0])
+                ui.text(o, ft.wrap(txt, W - 4, ft.PLAIN)[0])
             else:
                 ui.text(o, '')
-            o.sy = sc.view.height - 2 - (fh + 1) * (i + 1)
+            o.sy = sc.view.height - 4 - fh - i
         for lg in self.logs:
             lg[2] -= 1
         self.logs = [lg for lg in self.logs if lg[2] > 0]
