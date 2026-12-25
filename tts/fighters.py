@@ -8,7 +8,7 @@ except ImportError:
         return fn
 
 from .config import cfg
-from .data import FIGHTERS, WEAPONS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
+from .data import FIGHTERS, WEAPONS, LOOKS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
 from . import anim
 from .util import sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
 
@@ -24,6 +24,8 @@ ELBOWS = ('lforearm', 'rforearm')
 WIDE = {'lshin': (-140.0, 140.0), 'rshin': (-140.0, 140.0), 'lforearm': (-150.0, 150.0), 'rforearm': (-150.0, 150.0)}
 # sizes are in PIXELS (1 px = 2 cells wide x 1 cell tall); joint shifts are in cells
 STOOP = 3
+STEP_UP = 2
+LEDGE_RISE = 5
 STEP_DOWN = 3       # rows of drop that count as a step (no fall) when walking off an edge
 ENEMY_DMG = 0.6       # hostile fighters deal this share of their weapons' damage to the player
 ENEMY_RATE = 1.5      # ... fire this much slower
@@ -51,18 +53,47 @@ def block(w, h, ch='█'):
     return px('\n'.join([ch * w] * h))
 
 
-def torso_text(w, h):
+def art_rows(rows, face):
+    """rows of (glyph, colour) pixels, drawn for a fighter looking right and mirrored for the other side"""
+    out = []
+    for row in rows:
+        cells = row if face > 0 else row[::-1]
+        out.append(''.join(ansi_fg(color) + px(glyph) for glyph, color in cells))
+    return '\n'.join(out) + RESET
+
+
+def torso_text(w, h, spec, face=1):
+    look = LOOKS[spec.get('look', 'player')]
+    armor = spec['armor']
+    base, trim, belt = ('\u2588', armor), ('\u2588', look['trim']), ('\u2588', rgb(armor, 0.45))
+    emblem = ('\u2588', look['emblem'])
+    pack = ('\u2593', look['pack']) if look['pack'] else base
     rows = []
     for i in range(h):
-        if i == 0 or i == h - 1:
-            rows.append('█' * w)
+        if i == 0:
+            row = [base] * (w - 1) + [trim]
+            if w > 2:
+                row[0] = trim
+        elif i == h - 1:
+            row = [belt] * w
+            row[w - 1 if w <= 2 else w - 2] = emblem
         else:
-            rows.append('█' * w)
-    return px('\n'.join(rows))
+            row = [pack] + [base] * (w - 1)
+            if w > 2 and i == 1:
+                row[w - 2] = emblem
+        rows.append(row)
+    return art_rows(rows, face)
 
 
-def head_text(w, visor):
-    return px('█' * w) + '\n' + ansi_fg(visor) + px('█' * w) + RESET
+def head_text(w, spec, face=1):
+    look = LOOKS[spec.get('look', 'player')]
+    top = [('\u2588', look['helmet'])] * w
+    low = [('\u2588', look['face'] or spec['skin'])] * (w - 1) + [('\u2588', spec['visor'] if spec['visor'] != spec['skin'] else (60, 40, 35))]
+    return art_rows([top, low], face)
+
+
+def shin_text(w, h, color, boots):
+    return art_rows([[('\u2588', color)] * w] * (h - 1) + [[('\u2588', boots)] * w], 1)
 
 
 def snap_fig(fig):
@@ -90,13 +121,14 @@ def make_parts(spec):
     aw, ah = d['arm']
     fw, fh = d['forearm']
     thw, thh = d['thigh']
-    armor, skin, visor = spec['armor'], spec['skin'], spec['visor']
+    armor, skin = spec['armor'], spec['skin']
+    boots = LOOKS[spec.get('look', 'player')]['boots']
     dark = rgb(armor, 0.7)
     darker = rgb(armor, 0.5)
     parts = {
-        'torso': {'text': torso_text(tw, th), 'density': 2, 'style': {'alpha': GLASS_ALPHA, 'fg': armor}},
-        'head': {'text': head_text(d['head'][0], visor), 'parent': 'torso', 'at': 'top', 'joint': {'kind': 'hinge', 'range': (-35, 35), 'radius': 'keep', 'rest': 'keep'},
-                 'style': {'alpha': GLASS_ALPHA, 'fg': skin}},
+        'torso': {'text': torso_text(tw, th, spec), 'density': 2, 'style': {'alpha': GLASS_ALPHA}},
+        'head': {'text': head_text(d['head'][0], spec), 'parent': 'torso', 'at': 'top', 'joint': {'kind': 'hinge', 'range': (-35, 35), 'radius': 'keep', 'rest': 'keep'},
+                 'style': {'alpha': GLASS_ALPHA}},
         'larm': {'text': block(aw, ah, '█'), 'parent': 'torso', 'at': 'top_left', 'pin': 'top', 'shift': (d['ax'], 0),
                  'joint': 'shoulder', 'group': 'arm', 'style': {'alpha': GLASS_ALPHA, 'fg': dark}, 'density': 1.5},
         'rarm': {'mirror': 'larm', 'flip': False},
@@ -106,9 +138,9 @@ def make_parts(spec):
         'lthigh': {'text': block(thw, thh, '█'), 'parent': 'torso', 'at': 'bottom_left', 'pin': 'top', 'shift': (d['tx'], 0),
                    'joint': 'hip', 'group': 'thigh', 'density': 3, 'style': {'alpha': GLASS_ALPHA, 'fg': dark}},
         'rthigh': {'mirror': 'lthigh', 'flip': False},
-        'lshin': {'text': block(thw, thh, '█'), 'parent': 'lthigh', 'joint': {'kind': 'hinge', 'range': WIDE['lshin'], 'radius': 'keep', 'rest': 'keep'},
+        'lshin': {'text': shin_text(thw, thh, darker, boots), 'parent': 'lthigh', 'joint': {'kind': 'hinge', 'range': WIDE['lshin'], 'radius': 'keep', 'rest': 'keep'},
                   'group': 'shin', 'density': 3,
-                  'style': {'alpha': GLASS_ALPHA, 'fg': darker}},
+                  'style': {'alpha': GLASS_ALPHA}},
         'rshin': {'mirror': 'lshin', 'flip': False},
     }
     return parts
@@ -154,6 +186,11 @@ class Fighter:
         self.ko_t = 0
         self.crawl_t = 0
         self.rag_wait = 0
+        self.rag_v = (0.0, 0.0)
+        self.impact_t = -999
+        self.look_face = 1
+        self.air_k = 0.0
+        self.air_last = -999
         self.dead_t = 0
         self.invuln = 0
         self.god = False
@@ -314,7 +351,7 @@ class Fighter:
         o = self.game.scene.obj().create(text, x, y + self.head_h, dynamic=True, z=9, friction=0.0, bounciness=0.0)
         o.tk = 'hitbox'
         o.transform.show = False
-        o.physics.slope = True
+        o.physics.slope = False
         o._ghosts.append(self.ghost_cb)
         self.box = o
         self.box_on = True
@@ -689,6 +726,44 @@ class Fighter:
                 self.gnd_t = 0
                 return
 
+    def step_up(self, vx):
+        """Walk up stairs, rubble and slanted surfaces: follow the ground under the leading edge one column at a time and
+        raise the hitbox onto it before physics can run into it, as long as no single column is a real wall."""
+        if not self.box_on or self.ledge is not None or self.climbing or not vx:
+            return False
+        world = self.game.world
+        bt = self.box.transform
+        bx, top = iround(bt.x), iround(bt.y)
+        bw = self.box_w * PX
+        h = self.box_h - self.cut
+        bottom = top - h + 1
+        side = 1 if vx > 0 else -1
+        near = bx + bw if side > 0 else bx - 1
+        level = bottom
+        wall = False
+        for i in range(int(math.ceil(abs(vx))) + 1):
+            col = near + side * i
+            rise = 0
+            while rise <= STEP_UP and world.terrain_at(col, level + rise):
+                rise += 1
+            if rise > STEP_UP:
+                wall = True
+                break
+            level += rise
+        lift = min(level - bottom, STEP_UP * 2)
+        if lift <= 0:
+            return wall
+        ahead = bx + side * int(math.ceil(abs(vx)))
+        cols = range(min(bx, ahead), max(bx, ahead) + bw)
+        if any(world.terrain_at(c, r) for r in range(top + 1, top + lift + 1) for c in cols):
+            return True
+        bt.y += lift
+        self.adj_y += lift
+        self.box.physics.yvel = 0
+        self.grounded = True
+        self.gnd_t = 0
+        return wall
+
     # ------------------------------------------------------------ UPDATE
     def view_gap(self):
         pl = self.game.player
@@ -858,12 +933,13 @@ class Fighter:
                 vx = -mv * CLK.v(0.03)
             self.cur_vx = vx
             self.set_vel(vx, None)
+            wall = not (want_jump and not stunned and not crouched) and self.step_up(vx)
             if want_jump and not stunned and not crouched:
                 self.coyote = 0
                 self.jump_buf = 0
                 self.set_vel(vx, CLK.v(0.95))
                 self.game.sfx.play('jump', 0.4, at=self.center())
-            elif mv:
+            elif mv and wall:
                 self.try_mantle(mv, CLK.v(base))
         else:
             self.air_t += 1
@@ -881,7 +957,7 @@ class Fighter:
                 elif low == 0:
                     vx = -mv * CLK.v(0.03)
                     self.cur_vx = vx
-                else:
+                elif low > STEP_UP:
                     hop = CLK.v(math.sqrt(2 * 0.06 * (low + 1.6)))
                     if self.get_vel()[1] >= hop * 0.7:
                         hop = None
@@ -890,6 +966,8 @@ class Fighter:
             self.set_vel(self.cur_vx, None)
             if hop is not None:
                 self.set_vel(None, hop)
+            elif mv and self.get_vel()[1] <= CLK.v(0.1) and self.wj_t == 0:
+                self.step_up(vx)
             jumped = False
             if self.coyote > 0:
                 self.coyote -= 1
@@ -1034,23 +1112,28 @@ class Fighter:
         for off in range(0, PX * 4 + 1, PX):
             dx = base + side * off
             held = 0
+            surf = ye
             for c in range(dx, dx + bw):
-                if any(world.terrain_at(c, r) for r in range(ye - 8, ye + 1)):
+                rows = [r for r in range(ye - 8, ye + LEDGE_RISE + 1) if world.terrain_at(c, r)]
+                if rows:
                     held += 1
+                    surf = max(surf, rows[-1])
             if held < need:
                 continue
             lo, hi = min(hx, dx, bx), max(hx, dx, bx) + bw
             cols = list(range(lo, hi, PX)) + [hi - 1]
-            if any(world.terrain_at(c, r) for r in range(ye + 1, ye + self.box_h + 1) for c in cols):
+            if any(world.terrain_at(c, r) for r in range(surf + 1, surf + self.box_h + 1) for c in cols):
+                continue
+            if any(world.terrain_at(c, r) for r in range(ye + 1, surf + 1) for c in range(hx, hx + bw, PX)):
                 continue
             if hx != bx:
-                if any(world.terrain_at(c, r) for r in range(ye - self.box_h, ye) for c in range(hx, hx + bw, PX)):
+                if any(world.terrain_at(c, r) for r in range(ye - 3, ye) for c in range(hx, hx + bw, PX)):
                     return None
-            return hx, dx
+            return hx, dx, surf
         return None
 
     def ledge_grab(self, side, col, ye, plan, bt):
-        self.ledge = dict(side=side, col=col, ye=ye, hx=plan[0], dx=plan[1], x0=iround(bt.x), y0=iround(bt.y), t=0, total=CLK.sec(0.72))
+        self.ledge = dict(side=side, col=col, ye=ye, hx=plan[0], dx=plan[1], top=plan[2], x0=iround(bt.x), y0=iround(bt.y), t=0, total=CLK.sec(0.72))
         self.face = side
         self.move_dir = side
         self.atk_t = 0
@@ -1078,10 +1161,10 @@ class Fighter:
             return
         if L['t'] >= L['total']:
             bt = self.box.transform
-            bt.x, bt.y = L['dx'], L['ye'] + self.box_h
+            bt.x, bt.y = L['dx'], L['top'] + self.box_h
             self.ledge_release()
             return
-        hy, ty = L['ye'] - 1, L['ye'] + self.box_h
+        hy, ty = L['ye'] - 1, L['top'] + self.box_h
         a = anim.ease(p / 0.2)
         r = anim.ease((p - 0.2) / 0.48)
         s = anim.ease((p - 0.7) / 0.3)
@@ -1574,6 +1657,10 @@ class Fighter:
         else:
             fx.blood(x, y, dx, dy, int(dmg / 6) + 1, col)
             game.sfx.play('hit_head' if grp == 'head' else 'hit_flesh', 0.7, at=(x, y), gap=0.04)
+        if self is game.player:
+            game.hurt_flash(dmg)
+        elif attacker is not None and attacker is game.player and attacker.team != self.team and not self.dead:
+            game.hit_mark(False, grp == 'head')
         if part is not None:
             if self.box_on:
                 if kind != 'blast' or getattr(self, 'blast_t', -1) != game.tick:
@@ -1755,6 +1842,7 @@ class Fighter:
             self.reload_t = 0
         self.rag_wait = 0
         if not self.fig.ragdolled:
+            self.rag_v = (0.0, 0.0)
             self.go_limp()
             self.set_limits(False)
             self.fig.ragdoll(True, solid=True)
@@ -1887,7 +1975,33 @@ class Fighter:
             else:
                 strain.pop(n, None)
 
+    def body_impact(self, limit):
+        ph = self.main_phys()
+        if ph is None:
+            return
+        m = max(1.0, ph.mass)
+        vx, vy = ph.xvel / m / CLK.k, ph.yvel / m / CLK.k
+        ox, oy = self.rag_v
+        self.rag_v = (vx, vy)
+        was = math.hypot(ox, oy)
+        if was < limit or math.hypot(vx, vy) > was or math.hypot(ox - vx, oy - vy) < limit * 0.7:
+            return
+        if self.game.tick - self.impact_t < CLK.sec(0.4) or self.god or not cfg['gameplay']['fall_damage']:
+            return
+        self.impact_t = self.game.tick
+        dmg = min(80.0, (was - limit * 0.8) * 35)
+        cx, cy = self.center()
+        self.game.sfx.play('thud', 0.8, at=(cx, cy))
+        self.game.fx.dust(cx, cy - 2, (170, 160, 170), 5)
+        for name, share in (('torso', 1.0), ('head', 0.4)):
+            part = self.fig.parts.get(name)
+            if part is not None and name not in self.severed and getattr(part, 'transform', None) is not None:
+                self.hurt(name, dmg * share, None, 'fall', cx, cy, 0.0, 1.0, 0.0)
+
     def update_ragdoll(self):
+        self.body_impact(1.4)
+        if self.dead:
+            return
         self.tear()
         self.sag()
         self.clamp_spin()
@@ -1946,8 +2060,20 @@ class Fighter:
         self.combat_tick(self.aim_phi)
         self.drive_arms()
         self.ragdoll_hands()
+        self.dress()
         self.update_gun()
         self.swing_trail()
+
+    def dress(self):
+        face = 1 if self.face >= 0 else -1
+        if face == self.look_face or self.dead:
+            return
+        self.look_face = face
+        tw, th = DIMS[self.spec['size']]['torso']
+        for name, text in (('torso', torso_text(tw, th, self.spec, face)), ('head', head_text(DIMS[self.spec['size']]['head'][0], self.spec, face))):
+            part = self.fig.parts.get(name)
+            if part is not None and name not in self.severed and getattr(part, 'transform', None) is not None:
+                part.transform.text = text
 
     def drive_arms(self):
         if self.armless or self.stun_t > 0:
@@ -2089,6 +2215,7 @@ class Fighter:
         self.shed_loose()
         if self.asleep_body:
             return
+        self.body_impact(1.8)
         self.tear()
         self.sag()
         self.clamp_spin()
@@ -2119,6 +2246,8 @@ class Fighter:
         self.asleep_body = False
         self.dead_t = 0
         for p in self.body_objs():
+            if not p.physics.dynamic:
+                self.game.world.disturb(p.physics.bounds())
             p.physics.dynamic = True
 
     def destroy(self):

@@ -140,6 +140,8 @@ def blank():
 
 
 def arms_fwd(P, F, left, right):
+    if F < 0:
+        left, right = right, left
     P['larm'] = -F * left
     P['rarm'] = -F * right
 
@@ -161,8 +163,7 @@ def attack_pose(f, F, P, t, planted):
     P['limb_w'] = 1.0
     if kind == 'kick':
         k = keyframes({1: KICK_UP, 0: KICK_MID, -1: KICK_DOWN}[f.kick_dir], t)
-        P['lthigh'], P['lshin'] = -F * k['kth'], F * k['ksh']
-        P['rthigh'], P['rshin'] = -F * k['pth'], F * k['psh']
+        set_legs(P, F, {'lthigh': -k['kth'], 'lshin': k['ksh'], 'rthigh': -k['pth'], 'rshin': k['psh']})
         arms_fwd(P, F, k['af'], k['ab'])
         P['lean'] = F * k['lean']
         P['head'] = F * k['head']
@@ -250,19 +251,7 @@ def locomotion(f, F, phi, P, crouched, airborne, stunned):
         P['limb_w'] = 1.0
         return
     if airborne:
-        d = (1 if f.cur_vx > 0 else -1) if abs(f.cur_vx) > CLK.v(0.1) else F
-        rising = f.vy_est > 0.02
-        flail = math.sin(tick * 0.5 + f.var) * 10
-        if rising:
-            set_legs(P, d, {'lthigh': -24, 'rthigh': 28, 'lshin': 50, 'rshin': 38})
-            P['lean'] = d * 7
-            P['head'] = -d * 4
-            arms_fwd(P, d, 168, 132)
-        else:
-            set_legs(P, d, {'lthigh': 14 + flail, 'rthigh': -(14 - flail), 'lshin': 20 + flail, 'rshin': 20 - flail})
-            P['lean'] = -d * 4
-            P['head'] = -d * 5
-            arms_fwd(P, d, 108 + flail * 1.4, -54 - flail)
+        air_pose(f, F, P, tick)
         return
     if f.land_t > 0:
         d = ease(f.land_t / float(f.land_total))
@@ -317,13 +306,41 @@ def idle_pose(f, F, P, tick, breath, sway):
             stretch = env
         else:
             step = env
-    P['lthigh'] = F * (-3 * sway - 4 * shift - 14 * step)
-    P['rthigh'] = F * (3 * sway + 4 * shift)
-    P['lshin'] = F * (2 + 1.5 * sway + 3 * max(0.0, shift) + 10 * step)
-    P['rshin'] = F * (2 - 1.5 * sway + 3 * max(0.0, -shift))
+    set_legs(P, F, {'lthigh': -3 * sway - 4 * shift - 14 * step, 'rthigh': 3 * sway + 4 * shift,
+                    'lshin': 2 + 1.5 * sway + 3 * max(0.0, shift) + 10 * step, 'rshin': 2 - 1.5 * sway + 3 * max(0.0, -shift)})
     P['lean'] = F * (1.2 + 1.8 * breath + 1.5 * shift - 7 * stretch + 3 * step)
     P['head'] = -F * (1.5 * math.sin(tick * 0.05 + f.var) + 16 * look * math.sin(2 * math.pi * r / span) - 5 * stretch)
     arms_fwd(P, F, 6 + 4 * breath + 2 * sway + 46 * stretch, 3 - 3 * breath + 38 * stretch)
+
+
+AIR = (
+    dict(lth=-18, lsh=26, rth=10, rsh=34, la=104, ra=-46, lean=-3, head=-5),
+    dict(lth=-56, lsh=84, rth=-18, rsh=66, la=82, ra=18, lean=5, head=0),
+    dict(lth=-44, lsh=64, rth=16, rsh=30, la=74, ra=-34, lean=8, head=-4),
+)
+
+
+def air_pose(f, F, P, tick):
+    """one continuous arc: drive off with a raised knee, tuck over the top, then open the legs for the landing"""
+    goal = clampf(f.vy_est / CLK.v(0.6), -1.0, 1.0)
+    if tick - f.air_last > 2:
+        f.air_k = goal
+    f.air_last = tick
+    f.air_k += (goal - f.air_k) * 0.22
+    u = f.air_k
+    mid, end = AIR[1], AIR[2] if u > 0 else AIR[0]
+    w = ease(abs(u))
+    k = {n: mid[n] + (end[n] - mid[n]) * w for n in mid}
+    travel = f.cur_vx * F
+    stride = clampf(travel / CLK.v(1.4), -1.0, 1.0)
+    k['lth'] -= 14 * stride
+    k['rth'] += 14 * stride
+    sway = math.sin(tick * 0.22 + f.var) * 14 * clampf((-f.vy_est / CLK.v(1.0)) - 0.8, 0.0, 1.0)
+    set_legs(P, F, {'lthigh': k['lth'], 'rthigh': k['rth'], 'lshin': k['lsh'], 'rshin': k['rsh']})
+    arms_fwd(P, F, k['la'] + sway, k['ra'] - sway)
+    P['lean'] = F * (k['lean'] + 3 * stride)
+    P['head'] = F * k['head']
+    P['follow'] = 0.45
 
 
 def adapt_legs(f, F, P, crouched, airborne, stunned):
@@ -411,7 +428,7 @@ def compute(f, phi, F, stunned, crouched, airborne):
         return P
     if kind in ('gun', 'thrown') and not f.scaling:
         a = arm_angle_of(phi)
-        P['larm'], P['rarm'] = a, a + (8 if F > 0 else -8)
+        P['larm'], P['rarm'] = (a, a + 8) if F > 0 else (a - 8, a)
         s = math.sin(phi)
         P['lean'] += -F * 9 * s
         P['head'] += -F * 9 * s
@@ -427,8 +444,8 @@ def compute(f, phi, F, stunned, crouched, airborne):
         P['lean'] += -F * 17 * k
         P['head'] += -F * 24 * k
         if kind not in ('gun', 'thrown'):
-            P['larm'] += F * 30 * k
-            P['rarm'] += F * 24 * k
+            P['larm'] += F * (30 if F > 0 else 24) * k
+            P['rarm'] += F * (24 if F > 0 else 30) * k
         P['follow'] = 0.7
     return P
 

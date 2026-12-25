@@ -10,6 +10,7 @@ from .data import FIGHTERS, WEAPONS, TIPS
 from . import figtext as ft
 from .fighters import create_fighter
 from .fx import Fx
+from .hud import Hud, DIM
 from .gen import generate, H, START_GAP, SCALE
 from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
@@ -27,6 +28,8 @@ DIFF_NAMES = ['Casual', 'Standard', 'Hard', 'Brutal']
 
 class Game:
     def __init__(self, app, mode, opts, slot=None, data=None):
+        self.mark_at = self.hurt_at = self.banner_at = -9999
+        self.mark_kind, self.banner_text = 0, ''
         self.app = app
         self.scene = app.scene
         self.session = app.session
@@ -154,8 +157,15 @@ class Game:
         tune_gc()
         self.calm = CLK.sec(2.0)
         self.part_map = {}
+        if carry is not None:
+            self.combat_until = 0
+            self.music.restart('game')
         if not self.hud_built:
             self.build_hud()
+        if self.mode == 'play':
+            self.banner_text = 'SECTOR %d' % self.depth
+            self.banner_at = self.tick
+            self.sfx.play('banner', 0.7)
         self.log('%s' % lvl.name, (120, 255, 200), 5)
         if self.mode == 'play':
             self.save_run(quiet=True)
@@ -293,7 +303,8 @@ class Game:
                     self.log('%s down +%d' % (f.name, pts), (200, 240, 255), 2)
                 if attacker.atk_kind in ('punch', 'kick', 'swing'):
                     self.stat('melee_kills')
-                self.sfx.play('kill', 0.5)
+                if attacker is pl:
+                    self.hit_mark(True, headshot)
             else:
                 self.stat('kills', 0)
         elif f.team == 2 and attacker is pl:
@@ -533,6 +544,7 @@ class Game:
             if self.closed:
                 return
             if self.menu is not None:
+                self.tick_menu()
                 self.ui.sync()
             live = self.menu is not None and (self.menu_kind == 'over' or (self.mp is not None and self.menu_kind == 'pause'))
             if not live:
@@ -556,6 +568,7 @@ class Game:
             if self.autosave_t <= 0:
                 self.autosave_t = CLK.sec(45)
                 self.save_run(quiet=True)
+        self.update_music()
         if pl and pl.settling:
             self.calm = max(self.calm, CLK.sec(1.2))        # nobody shoots while the player is still dropping in
         elif self.calm > 0:
@@ -618,6 +631,7 @@ class Game:
         self.gibs_still.remove(g)
         g.physics.dynamic = True
         g.gib_t, g.rest = CLK.sec(2), 0
+        self.world.disturb(g.physics.bounds())
         self.gibs.append(g)
 
     def update_gibs(self):
@@ -1079,6 +1093,7 @@ class Game:
 
     # ------------------------------------------------------------ HUD
     def restyle(self):
+        self.vitals.destroy()
         for o in [v for k, v in self.hud.items() if k != 'logs'] + self.hud.get('logs', []):
             self.ui.remove(o)
         self.build_hud()
@@ -1089,21 +1104,67 @@ class Game:
         ui = self.ui
         t = cfg.theme
         self.hud = {}
-        self.hud['hp'] = ui.add('', 1, 0, fg=(255, 90, 110), z=120, font=ft.BODY, shadow=True)
-        self.hud['hpbar'] = ui.add('', 1, 1, fg=(255, 90, 110), z=120, shadow=True)
-        self.hud['ar'] = ui.add('', 1, 0, fg=(120, 200, 255), z=120, font=ft.BODY, shadow=True)
-        self.hud['arbar'] = ui.add('', 1, 1, fg=(120, 200, 255), z=120, shadow=True)
-        self.hud['wp'] = ui.add('', 1, 5, fg=(255, 240, 170), z=120, font=ft.BODY, shadow=True)
-        self.hud['info'] = ui.add('', 1, 10, fg=(130, 220, 255), z=120, font=ft.COMPACT, shadow=True)
-        self.hud['bleed'] = ui.add('', 1, 14, fg=(255, 70, 70), z=120, font=ft.COMPACT, shadow=True)
-        self.hud['top'] = ui.add('', 40, 0, fg=t['accent'], z=120, font=ft.COMPACT, shadow=True)
+        self.vitals = Hud(ui, self.scene)
         self.hud['hint'] = ui.add('', 40, 3, fg=(255, 255, 140), z=120, font=ft.BODY, shadow=True)
         self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.COMPACT, shadow=True) for i in range(4)]
         self.hud['bar'] = ui.add('', 1, self.scene.dimy - 1, fg=rgb(t['accent'], 0.8), z=120)
         self.hud['goal'] = ui.add('', 1, 0, fg=(255, 230, 120), z=120, font=ft.COMPACT, shadow=True)
         self.hud['cross'] = ui.add('\u254b', 0, 0, fg=(255, 255, 255), z=130)
         self.hud['over'] = ui.add('', 0, 0, fg=(255, 60, 60), z=135, font=ft.TITLE, shadow=True)
+        self.hud['mark'] = ui.add('', 0, 0, fg=(255, 255, 255), z=131)
+        self.hud['edge_l'] = ui.add('', 0, 0, fg=(255, 50, 70), z=114)
+        self.hud['edge_r'] = ui.add('', 0, 0, fg=(255, 50, 70), z=114)
+        self.hud['banner'] = ui.add('', 0, 0, fg=(255, 255, 255), z=125, font=ft.BODY, shadow=True)
+        self.hud['rule_a'] = ui.add('', 0, 0, fg=rgb(t['accent'], 0.9), z=124)
+        self.hud['rule_b'] = ui.add('', 0, 0, fg=rgb(t['accent'], 0.9), z=124)
         self.hud_built = True
+
+    def hit_mark(self, lethal, head):
+        if lethal or self.tick - self.mark_at >= CLK.sec(0.08):
+            self.mark_at = self.tick
+            self.mark_kind = 2 if lethal else 1 if head else 0
+            self.sfx.play('kill_mark' if lethal else 'hit_mark', 0.8, gap=0.06)
+
+    def hurt_flash(self, dmg):
+        if self.tick - self.hurt_at >= CLK.sec(0.25):
+            self.sfx.play('hurt', min(1.0, 0.45 + dmg / 60.0), gap=0.2)
+        self.hurt_at = self.tick
+
+    def draw_effects(self, cr, W, H):
+        ui, h = self.ui, self.hud
+        age = self.tick - self.mark_at
+        if age < CLK.sec(0.22) and h['cross'].transform.text.strip():
+            mark = '\\   /\n     \n/   \\' if self.mark_kind == 2 else '\\ /\n   \n/ \\'
+            h['mark'].transform.fg = ((255, 255, 255), (255, 225, 90), (255, 70, 90))[self.mark_kind]
+            ui.text(h['mark'], mark)
+            h['mark'].sx, h['mark'].sy = cr.sx - (2 if self.mark_kind == 2 else 1), cr.sy - 1
+        else:
+            ui.text(h['mark'], '')
+        age = self.tick - self.hurt_at
+        shade = '\u2593' if age < CLK.sec(0.1) else '\u2592' if age < CLK.sec(0.22) else '\u2591' if age < CLK.sec(0.4) else ''
+        top = self.vitals.height
+        column = '\n'.join([shade] * max(1, H - top - 1)) if shade else ''
+        for key, x in (('edge_l', 0), ('edge_r', W - 1)):
+            h[key].sx, h[key].sy = x, top
+            ui.text(h[key], column)
+        age = self.tick - self.banner_at
+        text = self.banner_text
+        length = CLK.sec(2.4)
+        if text and age < length and self.menu is None and H >= 18:
+            grow = min(1.0, age / float(CLK.sec(0.35)), (length - age) / float(CLK.sec(0.35)))
+            shown = text[:max(1, int(len(text) * min(1.0, age / float(CLK.sec(0.5)))))]
+            wide = min(W - 4, ft.width(text, ft.BODY) + 8)
+            rule = '\u2501' * max(1, int(wide * grow))
+            y = max(top + 1, H // 4)
+            tall = ft.height(ft.BODY)
+            h['banner'].sx, h['banner'].sy = max(0, (W - ft.width(text, ft.BODY)) // 2), y + 1
+            ui.text(h['banner'], shown if ft.width(text, ft.BODY) < W - 2 else '')
+            for key, row in (('rule_a', y), ('rule_b', y + tall + 1)):
+                h[key].sx, h[key].sy = (W - len(rule)) // 2, row
+                ui.text(h[key], rule)
+        else:
+            for key in ('banner', 'rule_a', 'rule_b'):
+                ui.text(h[key], '')
 
     def bar(self, v, mx, n=14, fill='\u2588', empty='\u2591', rows=1):
         k = int(round(clamp(v / float(mx or 1), 0, 1) * n))
@@ -1112,6 +1173,64 @@ class Game:
     def fig_lines(self, s, limit, font=ft.COMPACT):
         lines = ft.wrap(s, limit, font) if s else []
         return lines, max((ft.width(ln, font) for ln in lines), default=0)
+
+    def hud_state(self, pl):
+        w = pl.w
+        slot = pl.inv.get(pl.cur) or {}
+        throw = pl.inv.get('throw')
+        level = getattr(self, 'level', None)
+        sandbox = None
+        if self.mode == 'sandbox':
+            sandbox = self.editor.status() if self.editor else ''
+        extra = []
+        if os.environ.get('TTS_DEBUG'):
+            extra.append((self.debug_line(pl), DIM))
+        return dict(hp=int(max(0, pl.hp)), hpmax=int(pl.hp_max), ar=int(max(0, pl.armor)), bleeding=pl.bleed > 0, blood=int(pl.blood),
+                    weapon=w['name'], gun=w['kind'] == 'gun', mag=w.get('mag', 0), ammo=slot.get('ammo', 0), reserve=slot.get('reserve', 0),
+                    reload=pl.reload_t, armless=pl.armless, nades=throw['ammo'] if throw else 0,
+                    slots=[k in pl.inv for k in ('melee', 'side', 'main')], cur=pl.cur or '', score=self.score, kills=self.run['kills'],
+                    zone=level.name if level else '', depth=self.depth, time=self.run['time'], sandbox=sandbox, extra=extra)
+
+    def debug_line(self, pl):
+        self.dbg_n = getattr(self, 'dbg_n', 0) + 1
+        now = time.perf_counter()
+        if not hasattr(self, 'dbg_t'):
+            self.dbg_t = now
+            self.dbg = ''
+        if now - self.dbg_t >= 1.0:
+            self.dbg = '%.1ffps o%d f%d p%d' % (self.dbg_n / (now - self.dbg_t), len(self.scene.objs), len(self.fighters), len(self.fx.parts))
+            self.dbg_n, self.dbg_t = 0, now
+            if os.environ.get('TTS_FPSLOG'):
+                with open(os.environ['TTS_FPSLOG'], 'a') as lf:
+                    lf.write(self.dbg + '\n')
+        c = pl.center()
+        return '%s pl(%.0f,%.0f) cam(%.0f,%.0f) %s' % (self.dbg, c[0], c[1], self.scene.camx, self.scene.camy, 'DEAD' if pl.dead else '')
+
+    def update_music(self):
+        if self.over is not None or self.tick % max(1, CLK.sec(0.5)) or not self.music.files.get('combat'):
+            return
+        pl = self.player
+        if pl is not None and not pl.dead:
+            px, py = pl.center()
+            for f in self.fighters:
+                brain = getattr(f, 'ai', None)
+                if f.dead or f.team != 1 or brain is None or brain.target is None:
+                    continue
+                fx_, fy_ = f.center()
+                if abs(fx_ - px) < 90 and abs(fy_ - py) < 45:
+                    self.combat_until = self.tick + CLK.sec(6)
+                    break
+        if self.tick < getattr(self, 'combat_until', 0):
+            self.music.play('combat')
+        elif self.music.want == 'combat':
+            self.music.play('sandbox' if self.mode == 'sandbox' else 'game')
+
+    def fighting(self):
+        return self.music.want == 'combat'
+
+    def tick_menu(self):
+        if self.menu is not None:
+            self.menu.tick()
 
     def update_hud(self):
         if not self.hud_built:
@@ -1128,92 +1247,26 @@ class Game:
         body = ft.PLAIN if small else ft.BODY
         compact = ft.PLAIN if small else ft.COMPACT
         title = ft.TITLE if ft.width('K.I.A.', ft.TITLE) <= W - 2 and not small else ft.PLAIN
-        for key, font in (('hp', body), ('ar', body), ('wp', body), ('hint', body), ('info', compact), ('bleed', compact), ('top', compact), ('over', title), ('goal', compact)):
+        for key, font in (('hint', body), ('over', title), ('goal', compact)):
             h[key].font = font
         for lg in h['logs']:
             lg.font = compact
         fb = ft.height(body)
         fc = ft.height(compact)
-        brows = max(1, fb - 2)
-        stacked = 1 if small and pl.armor > 0 else 0
-        h['wp'].sy = fb + 1 + stacked
-        h['info'].sy = 2 * fb + 2 + stacked
-        h['bleed'].sy = 2 * fb + fc + 3 + stacked
-        h['ar'].sy = stacked
-        flat = small or ft.plain_only()
-        h['hpbar'].sy = 0 if flat else 1
-        h['arbar'].sy = stacked if flat else 1
-        minimal = cfg['graphics']['hud_minimal']
-        hp = max(0, pl.hp)
-        label = 'HP %d' % hp
-        ui.text(h['hp'], label)
-        bx = 1 + ft.width(label, body) + 2
-        h['hpbar'].sx = bx
-        cells = max(6, min(36, W - bx - 2)) if small else 36
-        ui.text(h['hpbar'], self.bar(hp, pl.hp_max, cells, rows=brows))
-        bx += cells + 2
-        if pl.armor > 0:
-            al = 'AR %d' % pl.armor
-            h['ar'].sx = 1 if small else bx + 2
-            ui.text(h['ar'], al)
-            h['arbar'].sx = h['ar'].sx + 2 + ft.width(al, body)
-            ui.text(h['arbar'], self.bar(pl.armor, 100, max(6, min(20, W - h['arbar'].sx - 2)) if small else 20, rows=brows))
-        else:
-            ui.text(h['ar'], '')
-            ui.text(h['arbar'], '')
-        w = pl.w
-        slot = pl.inv.get(pl.cur, {})
-        if w['kind'] == 'gun':
-            ammo = '%s %d/%d' % (w['name'], slot.get('ammo', 0), slot.get('reserve', 0))
-            if pl.reload_t > 0:
-                ammo += '  RELOADING'
-        else:
-            ammo = w['name']
-        th = pl.inv.get('throw')
-        if th:
-            ammo += '   G x%d' % th['ammo']
-        if pl.armless:
-            ammo = 'NO ARMS - KICK ONLY'
-        ui.text(h['wp'], ammo)
-        if minimal:
-            ui.text(h['info'], '')
-        else:
-            slots = ''.join('[%s]' % ('M', 'S', 'P')[i] if k_ in pl.inv else '[ ]' for i, k_ in enumerate(('melee', 'side', 'main')))
-            ui.text(h['info'], slots + ('  < %s' % pl.cur.upper() if pl.cur else ''))
-        ui.text(h['bleed'], 'BLEEDING %d' % pl.blood if pl.bleed > 0 else '')
-        dbg = ''
-        if os.environ.get('TTS_DEBUG'):
-            self.dbg_n = getattr(self, 'dbg_n', 0) + 1
-            now = time.perf_counter()
-            if not hasattr(self, 'dbg_t'):
-                self.dbg_t = now
-                self.dbg = ''
-            if now - self.dbg_t >= 1.0:
-                self.dbg = '%.1ffps o%d f%d p%d' % (self.dbg_n / (now - self.dbg_t), len(self.scene.objs), len(self.fighters), len(self.fx.parts))
-                self.dbg_n, self.dbg_t = 0, now
-                if os.environ.get('TTS_FPSLOG'):
-                    with open(os.environ['TTS_FPSLOG'], 'a') as lf:
-                        lf.write(self.dbg + '\n')
-            c = pl.center()
-            dbg = '%s pl(%.0f,%.0f) cam(%.0f,%.0f) hp%.0f %s ' % (self.dbg, c[0], c[1], sc.camx, sc.camy, pl.hp, 'DEAD' if pl.dead else '')
-        top = '%s  D%d  SCORE %d  KILLS %d' % (self.level.name if getattr(self, 'level', None) else '', self.depth, self.score, self.run['kills'])
-        if self.mode == 'sandbox':
-            top = 'SANDBOX  %s' % (self.editor.status() if self.editor else '')
-        lines, tw = self.fig_lines(dbg + top, W - 2 if small else max(40, W // 2), compact)
-        h['top'].sx = 1 if small else max(1, W - tw - 2)
-        h['top'].sy = h['bleed'].sy + 1 if small else 0
-        ui.text(h['top'], '\n'.join(lines))
+        top = self.vitals.update(self.hud_state(pl))
         hint = '' if self.over is not None else self.msg_hint
         hl, hw = self.fig_lines(hint, W - 4, body)
         h['hint'].sx = max(1, (W - hw) // 2)
-        h['hint'].sy = max(2 * fb + 2 * fc + 5, sc.dimy // 3)
+        h['hint'].sy = max(top + 1, sc.dimy // 3)
         ui.text(h['hint'], hl[0] if hl else '')
         ui.show(h['hint'], bool(hl))
         goal = ''
         if self.mode == 'play' and not pl.dead and getattr(self.world, 'exit_x', None) is not None:
             gdx = self.world.exit_x - pl.center()[0]
             if abs(gdx) > sc.dimx / 2 - 6:
-                goal = ('EXIT >> %d' if gdx > 0 else '<< EXIT %d') % abs(int(gdx))
+                step = int(self.tick / max(1, CLK.sec(0.25))) % 3
+                chevrons = ('>' * (step + 1)).ljust(3) if gdx > 0 else ('<' * (step + 1)).rjust(3)
+                goal = ('EXIT %s %d' % (chevrons, abs(int(gdx)))) if gdx > 0 else ('%s EXIT %d' % (chevrons, abs(int(gdx))))
         gw = ft.width(goal, compact) if goal else 0
         fh = ft.height(compact)
         h['goal'].sx = max(1, (W - gw) // 2)
@@ -1252,6 +1305,7 @@ class Game:
             ui.text(cr, '\U0001f7a5')
         else:
             ui.text(cr, '')
+        self.draw_effects(cr, W, sc.dimy)
         ov = h['over']
         if self.over is not None and self.menu is None:
             msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'

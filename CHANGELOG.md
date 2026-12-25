@@ -28,3 +28,14 @@
 - Aim keys turn the aim around a circle, up to straight up and down; the crosshair sits on the wall or enemy in the way and turns slower the farther it is.
 - In sandbox tools the aim keys move a free cursor.
 - Aim and cursor sensitivity settings.
+- New top HUD: two matching panels with an animated health bar, reload progress, low-ammo and low-health warnings and a counting score.
+- Fixed combat music never playing and game over tracks being filed as level music.
+- Music ends with the sector: each extraction starts a new track.
+- Anything left without support falls, whatever was holding it up, and collapsed structures split into their connected pieces.
+- Stairs, rubble and slopes are walked smoothly, and you can pull yourself up onto jagged ledges.
+- Hard impacts break crates and rubble according to their material, and hurt fighters who are knocked out or unable to stand.
+- Jumping and falling are one smooth arc, and poses mirror correctly when facing left.
+- Every character type has its own helmet, visor, gear and boots, turned to the side it faces.
+- Hit and kill markers, a red flash at the screen edges when you are hurt, and a sector banner on arrival.
+- Menus got framed panels with a scanning accent line and a pulsing selection.
+- New sounds and reworked volume levels, with echo on explosions and heavy weapons.

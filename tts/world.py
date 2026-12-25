@@ -14,6 +14,7 @@ MAX_DEBRIS = (20, 45, 90)
 SOFT_PROPS = ('lamp', 'antenna', 'sign')
 GHOST_RANGE = 40
 MAX_SPEED = 4.0
+HARD_HIT = 1.2
 MAX_SPIN = 4.0
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 FLAT = {'default': 0.75, 'turf': 0.8, 'bed': 0.92, 'glass': 0.9, 'strut': 0.9}
@@ -81,6 +82,7 @@ class World:
         self.cutq = {}
         self.dirty = {}
         self.support_q = []
+        self.disturbed = []
         self.ladder_chk = 0
         self.ladder_zone = None
         self.back = []
@@ -100,6 +102,7 @@ class World:
         self.terrain, self.props, self.items, self.debris = [], [], [], []
         self.doors = []
         self.awake, self.ladders, self.cutq, self.dirty, self.support_q, self.back = {}, [], {}, {}, [], []
+        self.disturbed = []
         self.ghost_end = {}
         self.ladder_chk, self.ladder_zone = 0, None
 
@@ -208,7 +211,8 @@ class World:
                     m = cellat(p, y)
                     if m is not None:
                         mats.setdefault(m, []).append((p, y))
-            for m, cells in mats.items():
+            parts = [(m, part) for m, found in mats.items() for part in self.pieces(found)]
+            for m, cells in parts:
                 chars = MATERIALS[m]['chars']
                 xs = [c[0] for c in cells]
                 ys = [c[1] for c in cells]
@@ -240,6 +244,23 @@ class World:
                         rows[y - my][p - mx] = (code, (term.ART.get(m) or term.ramp(f)) if art else chars[h % len(chars)])
                     text = px('\n'.join(self.merge_row(r) for r in rows))
                 self.add_solid(m, mx * PX, -my, text, True)
+
+    @staticmethod
+    def pieces(cells):
+        left = set(cells)
+        out = []
+        while left:
+            stack = [left.pop()]
+            part = []
+            while stack:
+                x, y = stack.pop()
+                part.append((x, y))
+                for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if n in left:
+                        left.remove(n)
+                        stack.append(n)
+            out.append(sorted(part, key=lambda c: (c[1], c[0])))
+        return out
 
     def build_level(self, lvl):
         self.level = lvl
@@ -765,14 +786,49 @@ class World:
             if not o.physics.getpixels():
                 self.discard_solid(o)
                 continue
-            o.transform.split(lambda parts, parent=o: self.on_split(parts, parent))
+            o.transform.split(lambda parts, parent=o: self.on_split(parts, parent), diagonal=False)
         if self.support_q and done < 3:
             self.support_pass()
 
     def discard_solid(self, o):
         if o in self.terrain:
             self.terrain.remove(o)
+        self.disturb(o.physics.bounds())
         o.discard()
+
+    def disturb(self, box):
+        if box:
+            self.disturbed.append(box)
+
+    def apart(self, o):
+        return not getattr(o, 'checked', False) and len(self.pieces(o.physics.getpixels())) > 1
+
+    def wake_resting(self):
+        boxes, self.disturbed = self.disturbed, []
+        if not boxes:
+            return
+        x0 = min(b[0] for b in boxes)
+        x1 = max(b[1] for b in boxes)
+        y0 = min(b[2] for b in boxes)
+        y1 = max(b[3] for b in boxes)
+        self.support_q.extend(boxes)
+
+        def resting(o):
+            ph = getattr(o, 'physics', None)
+            b = ph.bounds() if ph is not None else None
+            if b is None or b[1] < x0 - 1 or b[0] > x1 + 1 or b[3] < y0 or b[2] > y1 + 2:
+                return False
+            return any(b[1] >= q[0] and b[0] <= q[1] and q[2] <= b[2] <= q[3] + 2 for q in boxes)
+
+        for o in self.props + self.items:
+            if getattr(o, 'physics', None) is not None and not o.physics.dynamic and getattr(o, 'pk', None) != 'exit' and resting(o) and not self.supported([o]):
+                self.wake_prop(o)
+        for f in self.game.fighters:
+            if f.dead and f.asleep_body and f.can_fall and any(resting(p) for p in f.body_objs()):
+                f.wake_body()
+        for g in list(self.game.gibs_still):
+            if resting(g):
+                self.game.wake_gib(g)
 
     def on_split(self, parts, parent):
         mat = getattr(parent, 'mat', 'rock')
@@ -817,7 +873,7 @@ class World:
         y1 = max(b[3] for b in q) + 3
         R = (x0 - 12, x1 + 12, y0 - 12, y1 + 12)
         objs = []
-        for _ in range(3):
+        for grow in range(3):
             objs = [o for o in self.objs_in(*R) if getattr(o, 'tk', None) == 'solid' and not o.physics.dynamic and o.mat != 'door']
             nr = list(R)
             for o in objs:
@@ -825,10 +881,17 @@ class World:
                 if o.mat == 'bed' or b[2] <= -BED_ROW or b[1] - b[0] > 90:
                     continue
                 nr = [min(nr[0], b[0] - 1), max(nr[1], b[1] + 1), min(nr[2], b[2] - 1), max(nr[3], b[3] + 1)]
-            if tuple(nr) == R:
+            if tuple(nr) == R or grow == 2:
                 break
             R = tuple(nr)
         if not objs:
+            return
+        broken = [o for o in objs if o.mat != 'bed' and self.apart(o)]
+        if broken:
+            for o in broken:
+                o.checked = True
+                o.transform.split(lambda parts, parent=o: self.on_split(parts, parent), diagonal=False)
+            self.support_q.extend(q)
             return
         cells = {}
         boxes = {}
@@ -914,6 +977,7 @@ class World:
 
     def make_debris(self, o):
         o.anchored = False
+        self.disturb(o.physics.bounds())
         o.tk = 'debris'
         if o in self.terrain:
             self.terrain.remove(o)
@@ -949,6 +1013,9 @@ class World:
             p.avel = MAX_SPIN * m * (1 if p.avel > 0 else -1)
 
     def wake_prop(self, o):
+        if not o.physics.dynamic:
+            o.last_v = (0.0, 0.0)
+            self.disturb(o.physics.bounds())
         o.physics.dynamic = True
         if getattr(o, 'pk', None) in SOFT_PROPS:
             o.physics.solid = True
@@ -1031,6 +1098,7 @@ class World:
         o.discard()
         if b is not None:
             self.wake_bodies(b[0] - 3, b[1] + 3, b[2] - 3, b[3] + 4)
+            self.disturb(b)
         self.game.stats_destroyed()
         return cx, cy, col
 
@@ -1066,6 +1134,7 @@ class World:
     def update(self):
         self.tick += 1
         self.flush_cuts()
+        self.wake_resting()
         self.update_doors()
         if self.ghost_end and self.tick % 6 == 0:
             self.release_ghosts()
@@ -1074,11 +1143,15 @@ class World:
         elif self.ladder_chk and self.tick >= self.ladder_chk:
             self.check_ladders()
         gone = []
-        for o, n in self.awake.items():
+        for o, n in list(self.awake.items()):
             if getattr(o, 'physics', None) is None:
                 gone.append(o)
                 continue
             p = o.physics
+            self.impact(o, p)
+            if getattr(o, 'physics', None) is None:
+                gone.append(o)
+                continue
             self.steady(o, p)
             if abs(p.xvel) + abs(p.yvel) + abs(p.avel) < 0.02 * max(1, p.mass):
                 n += 1
@@ -1113,16 +1186,54 @@ class World:
         if self.tick % 5 == 0:
             self.item_fx()
 
+    def impact(self, o, p):
+        m = max(1.0, p.mass)
+        vx, vy = p.xvel / m / CLK.k, p.yvel / m / CLK.k
+        ox, oy = getattr(o, 'last_v', (0.0, 0.0))
+        o.last_v = (vx, vy)
+        was = math.hypot(ox, oy)
+        if was < HARD_HIT or math.hypot(vx, vy) > was or math.hypot(ox - vx, oy - vy) < HARD_HIT * 0.7:
+            return
+        if self.tick - getattr(o, 'impact_t', -999) < 8:
+            return
+        o.impact_t = self.tick
+        power = was - HARD_HIT * 0.7
+        cells = p.getpixels()
+        if not cells:
+            return
+        dx = 0 if abs(ox) < abs(oy) * 0.5 else (1 if ox > 0 else -1)
+        dy = 0 if abs(oy) < abs(ox) * 0.5 else (1 if oy > 0 else -1)
+        front = {(x + dx * i, y + dy * i) for x, y in cells for i in (1, 2)} - set(cells)
+        hx = sum(c[0] for c in front) / max(1, len(front))
+        hy = sum(c[1] for c in front) / max(1, len(front))
+        heavy = min(2.0, max(0.4, m / 60.0))
+        self.game.sfx.play('thud', min(1.0, 0.3 + power * 0.4), at=(hx, hy), gap=0.08)
+        self.game.fx.dust(hx, hy, (170, 160, 150), 3)
+        hit = set()
+        for x, y in front:
+            for other in self.scene._broad.near(x, x, y, y):
+                if other is not o and other not in hit and getattr(other, 'tk', None) == 'prop' and (x, y) in other.physics.getpixels():
+                    hit.add(other)
+        for other in hit:
+            if getattr(other, 'transform', None) is not None:
+                self.damage_prop(other, power * 40 * heavy)
+        if m > 30:
+            self.cut(hx, hy, min(3.0, power * 1.5 * heavy))
+        if getattr(o, 'tk', None) == 'prop':
+            self.damage_prop(o, power * 50)
+        else:
+            self.cut(hx, hy, min(3.5, power * 2.0))
+
     def debris_damage(self):
         parts = self.game.part_map
         if not parts:
             return
         for o in list(self.awake):
-            if getattr(o, 'tk', None) != 'debris' or getattr(o, 'physics', None) is None:
+            if getattr(o, 'tk', None) not in ('debris', 'prop') or getattr(o, 'physics', None) is None:
                 continue
             p = o.physics
             sp = math.hypot(p.xvel, p.yvel) / max(1, p.mass)
-            if sp < 0.8 or p.mass > 500:
+            if sp < 0.8:
                 continue
             seen = getattr(o, 'hit_at', None)
             if seen is None:
@@ -1136,7 +1247,7 @@ class World:
                 if self.tick - seen.get(f, -999) < 40:
                     continue
                 seen[f] = self.tick
-                self.game.combat.hit_part(None, h, min(35, p.mass * sp * 0.12), h.transform.x, h.transform.y, 0, -0.3, 'blunt', 0.3)
+                self.game.combat.hit_part(None, h, min(60 if p.mass > 500 else 35, p.mass * sp * 0.12), h.transform.x, h.transform.y, 0, -0.3, 'blunt', 0.3)
 
     # ------------------------------------------------------------ SNAPSHOT
     def snapshot(self):

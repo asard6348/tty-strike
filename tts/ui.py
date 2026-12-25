@@ -3,7 +3,7 @@ import math
 from . import figtext as ft
 from .config import cfg, RESERVED_KEYS, MOUSE_BUTTONS
 from .keys import text_of
-from .util import iround, rgb, mix, ansi_fg, RESET
+from .util import iround, rgb, mix, ansi_fg, RESET, CLK
 
 # ---------------------------------------------------------------- SCREEN-SPACE OBJECTS
 
@@ -172,6 +172,7 @@ class Menu:
     PAD = 5
 
     def __init__(self, ui, sfx, items, title='', accent=None, z=110, on_back=None, on_change=None, anchor='center', min_inner=40, margin=(0, 0), uniform=None):
+        self.scan_o, self.rule_o, self.corner_o = None, [], []
         self.ui = ui
         self.sfx = sfx
         self.items = items
@@ -343,6 +344,12 @@ class Menu:
         self.foot_o = ui.add('', 0, 0, fg=tint('dim'), z=self.z)
         self.pos_o = ui.add('', 0, 0, fg=rgb(self.accent, 0.8), z=self.z)
         self.cursor_o = ui.add('', 0, 0, fg=self.accent, z=self.z)
+        span = max(1, self.width - 2)
+        self.rule_o = [ui.add('\u2500' * span, 0, 0, fg=rgb(self.accent, 0.45), z=self.z - 1) for _ in range(2)]
+        self.corner_o = [ui.add(c, 0, 0, fg=mix(self.accent, (255, 255, 255), 0.35), z=self.z)
+                         for c in ('\u250f\u2501', '\u2501\u2513', '\u2517\u2501', '\u2501\u251b')]
+        self.scan_o = ui.add('\u2501' * max(2, span // 6), 0, 0, fg=mix(self.accent, (255, 255, 255), 0.6), z=self.z)
+        self.ticks = 0
         for i, it in enumerate(self.items):
             self.rows.append(ui.add('', 0, 0, z=self.z))
         self.hint_o = ui.add('', 0, 0, fg=tint('text'), z=self.z)
@@ -433,7 +440,32 @@ class Menu:
                 o.sx, o.sy = x + self.PAD, cy
                 cy += self.heights[i]
         self.hint_o.sx, self.hint_o.sy = x + self.PAD, y + self.total - self.hint_h - 1
+        self.place_chrome()
         self.place_cursor()
+        self.ui.sync()
+
+    def place_chrome(self):
+        x, y, bottom = self.x, self.y, self.y + self.total
+        for o, row in zip(self.rule_o, (y, bottom)):
+            o.sx, o.sy = x + 1, row
+        right = x + self.width - 2
+        for o, spot in zip(self.corner_o, ((x, y), (right, y), (x, bottom), (right, bottom))):
+            o.sx, o.sy = spot
+        run = max(1, self.width - 2 - max(2, (self.width - 2) // 6))
+        self.scan_o.sx, self.scan_o.sy = x + 1 + (self.ticks * 2) % (run * 2) if self.ticks * 2 % (run * 2) < run else x + 1 + run * 2 - self.ticks * 2 % (run * 2), y
+
+    def tick(self):
+        if not self.alive() or self.scan_o is None:
+            return
+        self.ticks += 30.0 / CLK.fps
+        t = int(self.ticks)
+        was, self.ticks = self.ticks, t
+        self.place_chrome()
+        self.ticks = was
+        glow = (math.sin(t * 0.2) + 1) / 2
+        color = mix(self.accent, (255, 255, 255), glow * 0.55)
+        if self.cursor_o.transform.fg != color:
+            self.cursor_o.transform.fg = color
         self.ui.sync()
 
     def place_cursor(self):
@@ -448,12 +480,13 @@ class Menu:
             self.ui.text(self.cursor_o, '\n'.join(['\u2588\u2588'] * (self.heights[self.sel] - ft.gap(self.font))))
 
     def destroy_objects(self):
-        for o in self.rows + [self.hint_o, self.title_o, self.pos_o, self.cursor_o, self.back_o, self.edge_o, self.foot_o]:
+        for o in self.rows + [self.hint_o, self.title_o, self.pos_o, self.cursor_o, self.back_o, self.edge_o, self.foot_o, self.scan_o] + self.rule_o + self.corner_o:
             if o is not None:
                 self.ui.remove(o)
         self.rows = []
         self.hint_o = self.title_o = self.pos_o = self.cursor_o = None
-        self.back_o = self.edge_o = self.foot_o = None
+        self.back_o = self.edge_o = self.foot_o = self.scan_o = None
+        self.rule_o, self.corner_o = [], []
 
     def destroy(self):
         self.destroy_objects()

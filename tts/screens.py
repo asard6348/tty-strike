@@ -139,7 +139,7 @@ class MainMenu:
             self.btns.append(o)
             self.bx.append(float(o.sx))
         self.cur_y = None
-        self.foot_back = None
+        self.foot_back = self.foot_rule = self.foot_scan = None
         self.hint = ui.add('', 3, Hh - 5, fg=(255, 255, 255), z=50)
         self.stats = ui.add('', 3, Hh - 4, fg=rgb(th['accent'], 0.95), z=50)
         self.keys = ui.add('', 3, Hh - 3, fg=tint('dim'), z=50)
@@ -151,7 +151,7 @@ class MainMenu:
         self.tip_period = len(unit)
 
     def clear_main(self):
-        for o in self.btns + self.title_o + [self.cursor, self.hint, self.stats, self.tip, self.keys, self.foot_back]:
+        for o in self.btns + self.title_o + [self.cursor, self.hint, self.stats, self.tip, self.keys, self.foot_back, self.foot_rule, self.foot_scan]:
             self.ui.remove(o)
         self.btns, self.title_o = [], []
 
@@ -251,9 +251,13 @@ class MainMenu:
         rows = max(rows, sum(counts) + 3)
         if self.foot_back is None or self.foot_rows != rows:
             if self.foot_back is not None:
-                self.ui.remove(self.foot_back)
+                for o in (self.foot_back, self.foot_rule, self.foot_scan):
+                    self.ui.remove(o)
             self.foot_rows = rows
             self.foot_back = self.ui.add('\n'.join([' ' * W] * rows), 0, Hh - rows, z=46, bg=panel_color(), bgalpha=PANEL_ALPHA)
+            accent = self.theme['accent']
+            self.foot_rule = self.ui.add('\u2500' * W, 0, Hh - rows, fg=rgb(accent, 0.45), z=47)
+            self.foot_scan = self.ui.add('\u2501' * max(3, W // 10), 0, Hh - rows, fg=mix(accent, (255, 255, 255), 0.5), z=48)
         y = Hh - 2
         for o, n in zip((self.keys, self.stats, self.hint), reversed(counts)):
             y -= n
@@ -286,6 +290,12 @@ class MainMenu:
         if not self.live:
             return
         self.t += 1
+        if self.panel is not None:
+            self.panel.tick()
+        if self.foot_scan is not None:
+            run = max(1, self.scene.dimx - max(3, self.scene.dimx // 10))
+            spot = int(self.t * 30.0 / CLK.fps) % (run * 2)
+            self.foot_scan.sx = spot if spot < run else run * 2 - spot
         if self.app.notice and self.mode == 'main':
             self.notice_t = getattr(self, 'notice_t', 0) + 1
             self.say(self.hint, self.hint_lines(self.app.notice))
@@ -829,6 +839,7 @@ class Settings(SettingsPanel):
             tab, sel = self.tab, self.menu.sel
             self.app.swap(lambda: Settings(self.app, tab, sel))
             return
+        self.menu.tick()
         self.ui.sync()
 
     def destroy(self):

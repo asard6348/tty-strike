@@ -5,6 +5,7 @@ from .config import cfg
 from .editor import Editor
 from .ui import Menu, btn
 from .aim import KeyAim
+from .hud import Hud
 from .util import CLK, clamp, rgb
 
 EDITOR_ACTIONS = ('tool_next', 'tool_item', 'size_down', 'size_up', 'cleanup', 'god')
@@ -287,7 +288,9 @@ class MPHost:
     def hud(self, rem):
         game = self.game
         f = rem.fighter
-        data = dict(score=game.score, depth=game.depth, hint=rem.hint,
+        level = getattr(game, 'level', None)
+        data = dict(score=game.score, depth=game.depth, hint=rem.hint, kills=game.run['kills'], time=int(game.run['time']),
+                    zone=level.name if level else '', combat=game.fighting(),
                     logs=[(l[0], list(l[1])) for l in game.logs[-6:]] if hasattr(game, 'logs') else [],
                     players=[(getattr(h, 'name', '?') if h is not game.player else cfg['player']['name'], int(max(0, h.hp)), bool(h.dead))
                              for h in self.humans()])
@@ -296,7 +299,9 @@ class MPHost:
             w = f.w
             data.update(hp=int(max(0, f.hp)), hpmax=int(f.hp_max), ar=int(getattr(f, 'armor', 0)), wp=w.get('name', ''),
                         gun=w.get('kind') == 'gun', ammo=int(slot.get('ammo', 0)), res=int(slot.get('reserve', 0)),
-                        reload=bool(f.reload_t > 0), dead=bool(f.dead), tool=rem.editor.status() if rem.editor is not None else '',
+                        reload=int(max(0, f.reload_t)), dead=bool(f.dead), mag=int(w.get('mag', 0)),
+                        bleeding=bool(f.bleed > 0), blood=int(f.blood), armless=bool(f.armless), cur=f.cur or '',
+                        nades=int((f.inv.get('throw') or {}).get('ammo', 0)), slots=[k in f.inv for k in ('melee', 'side', 'main')], tool=rem.editor.status() if rem.editor is not None else '',
                         wait=max(0, int((getattr(f, 'respawn_at', None) or 0) - game.tick) / max(1, CLK.sec(1))) if f.dead else 0)
         return data
 
@@ -360,9 +365,14 @@ class ClientView:
         self.node.on('sfx', self.on_sfx)
         self.node.on('@leave', self.on_leave)
         self.cross = self.ui.add('\U0001f7a5', 0, 0, fg=(255, 255, 255), z=200)
+        self.vitals = Hud(self.ui, self.scene)
         self.mouse_pos = (self.scene.dimx // 2, self.scene.dimy // 2)
 
     def destroy(self):
+        try:
+            self.vitals.destroy()
+        except Exception:
+            pass
         for o in list(self.lines.values()):
             try:
                 self.ui.remove(o)
@@ -405,9 +415,11 @@ class ClientView:
     def on_hello(self, peer, data):
         self.hello = data
         self.over = None
+        self.app.music.restart('game')
 
     def on_over(self, peer, data):
         self.over = data or 'over'
+        self.app.music.play('gameover', 0.5)
 
     def on_sfx(self, peer, data):
         try:
@@ -555,19 +567,16 @@ class ClientView:
         h = self.hud
         W, H = self.scene.dimx, self.scene.dimy
         if h.get('hp') is not None:
-            frac = clamp(h['hp'] / max(1, h.get('hpmax', 100)), 0, 1)
-            bar = '█' * int(frac * 20) + '·' * (20 - int(frac * 20))
-            col = (90, 255, 140) if frac > 0.5 else (255, 200, 80) if frac > 0.25 else (255, 80, 80)
-            self.text('hp', 'HP %3d  %s' % (h['hp'], bar), 2, 1, col)
-            self.text('ar', 'ARMOR %d' % h.get('ar', 0) if h.get('ar') else '', 2, 2, (120, 200, 255))
-            ammo = '%s  %d/%d%s' % (h.get('wp', ''), h.get('ammo', 0), h.get('res', 0), '  RELOADING' if h.get('reload') else '') if h.get('gun') else h.get('wp', '')
-            self.text('wp', ammo, 2, 3, (255, 230, 120))
-        if self.hello.get('mode') == 'sandbox':
-            self.text('info', h.get('tool', ''), 2, H - 2, (180, 230, 210))
-        else:
-            self.text('info', 'SECTOR %d   SCORE %d' % (h.get('depth', 1), h.get('score', 0)), 2, H - 2, (180, 200, 230))
-        names = '   '.join('%s %s' % (n, 'DOWN' if d else hp) for n, hp, d in h.get('players', []))
-        self.text('players', names, max(2, W - len(names) - 2), 1, (170, 190, 220))
+            sandbox = h.get('tool', '') if self.hello.get('mode') == 'sandbox' else None
+            extra = [('%s  %s' % (name, 'DOWN' if dead else hp), (170, 190, 220)) for name, hp, dead in h.get('players', [])]
+            self.vitals.update(dict(
+                hp=h['hp'], hpmax=h.get('hpmax', 100), ar=h.get('ar', 0), bleeding=h.get('bleeding'), blood=h.get('blood', 100),
+                weapon=h.get('wp', ''), gun=h.get('gun'), mag=h.get('mag', 0), ammo=h.get('ammo', 0), reserve=h.get('res', 0),
+                reload=int(h.get('reload') or 0), armless=h.get('armless'), nades=h.get('nades', 0), slots=h.get('slots', [False] * 3),
+                cur=h.get('cur', ''), score=h.get('score', 0), kills=h.get('kills', 0), zone=h.get('zone', ''),
+                depth=h.get('depth', 1), time=h.get('time', 0), sandbox=sandbox, extra=extra))
+        if not self.over and self.app.music.files.get('combat'):
+            self.app.music.play('combat' if h.get('combat') else 'game')
         logs = h.get('logs', [])
         for i in range(6):
             line = logs[-1 - i] if i < len(logs) else None
@@ -588,6 +597,8 @@ class ClientView:
             self.app.go_menu()
             return
         self.find_scene()
+        if self.menu is not None:
+            self.menu.tick()
         if self.menu is None:
             self.read_input()
         self.camera()

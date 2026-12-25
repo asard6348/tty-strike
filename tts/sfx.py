@@ -1,3 +1,4 @@
+import math
 import os
 import shutil
 import sys
@@ -27,9 +28,13 @@ def crack(dur=0.05, vol=0.4, at=0.0):
 
 # ---------------------------------------------------------------- EFFECT TABLE
 SFX = {
-    'ui_move': [L(sweep(880, 1040, 0.05, 2), 'square', 0.14)],
-    'ui_select': [L('E5 A5 C6', 'square', 0.18, 0.05), L('E4 A4 C5', 'triangle', 0.12, 0.05)],
-    'ui_back': [L(sweep(700, 380, 0.12, 4), 'square', 0.16)],
+    'ui_move': [L(sweep(1500, 2300, 0.035, 3), 'sine', 0.2), L(sweep(750, 1150, 0.035, 3), 'square', 0.05)],
+    'ui_select': [L(sweep(520, 1560, 0.09, 6), 'square', 0.14), L(sweep(1040, 2090, 0.1, 6), 'sine', 0.18, at=0.05), crack(0.012, 0.1)],
+    'ui_back': [L(sweep(1300, 420, 0.11, 6), 'square', 0.12), L(sweep(650, 210, 0.12, 6), 'sine', 0.18)],
+    'hit_mark': [L([(2400, 0.018), (3200, 0.022)], 'sine', 0.3), crack(0.012, 0.15)],
+    'kill_mark': [L(sweep(1600, 3400, 0.07, 5), 'square', 0.12), L('A6 E7', 'sine', 0.22, 0.05, at=0.05)],
+    'hurt': [L(sweep(190, 55, 0.18, 6), 'triangle', 0.4), L(sweep(900, 200, 0.12, 5), 'noise', 0.18, fade=True)],
+    'banner': [L(sweep(120, 980, 0.35, 14), 'saw', 0.1), L(sweep(240, 1960, 0.35, 14), 'sine', 0.14), L('D6 A6', 'triangle', 0.16, 0.09, at=0.34)],
     'ui_deny': [L('A3 F3', 'saw', 0.18, 0.07)],
     'ui_tick': [L([(1400, 0.012)], 'square', 0.1)],
     'ui_open': [L(sweep(300, 900, 0.16, 6), 'triangle', 0.18), L(sweep(600, 1800, 0.16, 6), 'square', 0.05)],
@@ -109,6 +114,25 @@ SFX = {
 }
 
 
+LOUD = {
+    'explosion_big': 1.0, 'explosion': 0.95, 'explosion_small': 0.82, 'shot_rail': 0.8, 'shot_sniper': 0.8, 'shot_shotgun': 0.78,
+    'shot_rocket': 0.75, 'shot_magnum': 0.72, 'maul': 0.75, 'gib': 0.7, 'collapse': 0.68, 'limb': 0.62, 'parry_perfect': 0.68,
+    'shot_rifle': 0.56, 'shot_pistol': 0.52, 'shot_smg': 0.46, 'shot_plasma': 0.5, 'shot_arc': 0.52, 'shot_launcher': 0.6,
+    'shot_flame': 0.3, 'crate_break': 0.62, 'wood_break': 0.6, 'glass_break': 0.55, 'thud': 0.52, 'kick': 0.55, 'punch': 0.5,
+    'hit_flesh': 0.48, 'hit_head': 0.55, 'hit_metal': 0.45, 'hit_rock': 0.42, 'hit_dirt': 0.3, 'hit_glass': 0.38, 'death': 0.45,
+    'death_robot': 0.55, 'scream': 0.32, 'hurt': 0.6, 'level_clear': 0.6, 'game_over': 0.65, 'rescue': 0.5, 'medkit': 0.45,
+    'pickup': 0.34, 'pickup_weapon': 0.4, 'armor': 0.42, 'reload': 0.34, 'reload_done': 0.36, 'empty': 0.3, 'jump': 0.2,
+    'land': 0.26, 'step': 0.1, 'slide': 0.2, 'whoosh': 0.2, 'slash': 0.32, 'debris': 0.24, 'fire': 0.16, 'spark': 0.12,
+    'ui_move': 0.22, 'ui_tick': 0.18, 'ui_select': 0.36, 'ui_back': 0.3, 'ui_deny': 0.34, 'ui_open': 0.3, 'ui_start': 0.46,
+    'hit_mark': 0.3, 'kill_mark': 0.4, 'kill': 0.3, 'crit': 0.32, 'banner': 0.42, 'alarm': 0.4, 'alert': 0.32, 'beep': 0.24,
+    'throw': 0.28, 'grenade_bounce': 0.26, 'mine_arm': 0.26, 'zap': 0.45, 'parry': 0.55, 'block': 0.42, 'electric': 0.34, 'door': 0.36,
+    'ragdoll': 0.26, 'heal_tick': 0.16, 'spawn': 0.3, 'tool': 0.18, 'save': 0.34,
+}
+TAIL = {'explosion_big': 0.13, 'explosion': 0.11, 'explosion_small': 0.085, 'shot_rail': 0.09, 'shot_sniper': 0.11, 'shot_shotgun': 0.075,
+        'shot_magnum': 0.075, 'shot_rocket': 0.09, 'maul': 0.08, 'collapse': 0.12, 'parry_perfect': 0.07, 'kill_mark': 0.06,
+        'ui_start': 0.09, 'ui_select': 0.045, 'banner': 0.12, 'level_clear': 0.11}
+
+
 class Sfx:
     def __init__(self, session):
         self.mixer = getattr(session, 'sound', None)
@@ -135,9 +159,19 @@ class Sfx:
             else:
                 for i in range(n):
                     out[off + i] += data[i]
+        delay = TAIL.get(name)
+        if delay:
+            step = int(delay * rate)
+            dry = out
+            out = array('i', dry) + array('i', bytes(4 * step * 3))
+            for echo, gain in ((1, 0.3), (2, 0.14), (3, 0.06)):
+                off = step * echo
+                for i in range(len(dry)):
+                    out[off + i] += int(dry[i] * gain)
         peak = max(1, max(max(out), -min(out)))
-        scale = min(1.0, 31000.0 / peak)
-        mixed = array('h', (int(v * scale) for v in out))
+        drive = 1.5 / peak
+        top = LOUD.get(name, 0.45) * 31000.0 / math.tanh(1.5)
+        mixed = array('h', (int(math.tanh(v * drive) * top) for v in out))
         from ttyengine.sound import Sound
         return Sound(mixed, None, rate)
 
@@ -224,7 +258,7 @@ class Music:
             names = []
         for p in names:
             stem = p.stem.lower()
-            for c in CATEGORIES:
+            for c in sorted(CATEGORIES, key=len, reverse=True):
                 if stem.startswith(c):
                     self.files[c].append(p)
                     break
@@ -298,6 +332,10 @@ class Music:
         if token == self.token and self.want == kind:
             self.want = None
             self.play(kind, 0.5)
+
+    def restart(self, kind):
+        self.want = None
+        self.play(kind)
 
     def refresh_volume(self):
         if self.voice is not None:

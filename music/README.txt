@@ -3,8 +3,8 @@ Drop music files in this folder. TTY Strike picks them up automatically (Setting
 File name prefix decides where a track plays:
 
   menu*       main menu and settings
-  game*       campaign levels (also used for sandbox and combat when nothing more specific exists)
-  combat*     reserved for fights; falls back to game*
+  game*       campaign levels (also used for sandbox when nothing more specific exists)
+  combat*     while enemies are fighting you; without any, the level track keeps playing
   sandbox*    sandbox mode; falls back to game*
   gameover*   death screen
   victory*    reserved
