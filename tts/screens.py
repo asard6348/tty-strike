@@ -861,24 +861,39 @@ class Credits:
         self.bg = th['sky']
         self.lines = []
         W, Hh = self.scene.view.width, self.scene.view.height
-        gap = 5 if Hh >= 36 else 3
-        y = Hh
-        head = ft.S if max(ft.width(a.upper(), ft.S) for a, _ in CREDITS) <= W - 2 else ft.PLAIN
-        for a, b in CREDITS:
-            for txt, col, font, after in ((a.upper(), th['accent'], head, 1), (b, tint('text'), ft.PLAIN, 0)):
-                rows = txt.split('\n')
-                if font == ft.PLAIN:
-                    rows = [part for row in rows for part in ft.wrap(row, W - 2, ft.PLAIN)]
-                for part in rows:
-                    if part:
-                        o = self.ui.add(part, max(0, (W - ft.width(part, font)) // 2), y, fg=col, z=60, font=font, shadow=False)
-                        self.lines.append([o, float(y), ft.height(font), col, None])
-                    y += ft.height(font)
-                y += after
+        (name, tagline), sections = CREDITS[0], CREDITS[1:]
+        tracks = [row for _, text in sections for row in text.split('\n') if row and not row.endswith(':')]
+        big = Hh >= 36 and max(ft.width(row, ft.S) for row in tracks) <= W - 6
+        body = ft.S if big else ft.PLAIN
+        hero = ft.L if big and ft.width(name, ft.L) <= W - 6 else ft.S if ft.width(name, ft.S) <= W - 2 else ft.PLAIN
+        gap, air = (5, 1) if big else (2, 0)
+        label, text_col, sub_col = th['accent'], tint('text'), mix(self.bg, tint('text'), 0.6)
+        y = self.put(name, Hh, label, hero) + 1
+        y = self.put(tagline, y, sub_col, ft.PLAIN) + gap
+        for title, text in sections:
+            y = self.put('\u2500\u2500\u2500\u2500  %s  \u2500\u2500\u2500\u2500' % ' '.join(title.upper()), y, label, ft.PLAIN) + 1
+            for row in text.split('\n'):
+                if not row:
+                    y += 1
+                elif row.endswith(':'):
+                    y = self.put(row[:-1].upper(), y, sub_col, ft.PLAIN) + air
+                else:
+                    y = self.put(row, y, text_col, body) + air
             y += gap
         self.span = y - Hh
         self.foot_back = self.ui.add('\n'.join([' ' * W] * 3), 0, Hh - 3, z=68, bg=panel_color(), bgalpha=PANEL_ALPHA)
         self.foot = self.ui.add('', 0, Hh - 2, fg=tint('text'), z=70)
+
+    def put(self, text, y, col, font):
+        W = self.scene.view.width
+        limit = min(W - 4, 140)
+        parts = ft.wrap(text, limit, font) if ft.width(text, font) > limit else [text]
+        for i, part in enumerate(parts):
+            y += 1 if i and font != ft.PLAIN else 0
+            o = self.ui.add(part, max(0, (W - ft.width(part, font)) // 2), y, fg=col, z=60, font=font, shadow=font == ft.L)
+            self.lines.append([o, float(y), ft.height(font), col, None])
+            y += ft.height(font)
+        return y
 
     def fade(self, ln):
         Hh = self.scene.view.height
