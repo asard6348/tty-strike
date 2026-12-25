@@ -52,6 +52,7 @@ class Game:
         self.mp = None
         self.allies_carry = []
         self.logs = []
+        self.hud_due = 0
         self.menu = None
         self.menu_kind = None
         self.paused = False
@@ -612,9 +613,15 @@ class Game:
             self.check_exit(pl)
         self.finish_frame()
 
+    def drawable(self):
+        return not self.closed and self.player is not None and getattr(self.player.root, 'transform', None) is not None
+
     def finish_frame(self):
-        self.update_hud()
-        self.ui.sync()
+        if self.drawable():
+            self.hud_due += 1
+        else:
+            self.update_hud()
+            self.ui.sync()
 
     def drop_unsupported(self):
         """anything left hanging in the air starts falling again"""
@@ -670,7 +677,7 @@ class Game:
     # ------------------------------------------------------------ CAMERA
     def final(self):
         sc = self.scene
-        if self.closed or self.player is None or getattr(self.player.root, 'transform', None) is None:
+        if not self.drawable():
             return
         for f in self.fighters:
             if f.fig is not None and not f.dead and not f.sleeping and f.box_on:
@@ -1243,6 +1250,8 @@ class Game:
         W = sc.view.width
         if pl is None:
             return
+        steps = 1 + self.hud_due
+        self.hud_due = 0
         ft.configure(sc.view.height)
         small = W < 80 or sc.view.height < 20
         body = ft.PLAIN if small else ft.BODY
@@ -1252,7 +1261,7 @@ class Game:
             h[key].font = font
         fb = ft.height(body)
         fc = ft.height(compact)
-        top = self.vitals.update(self.hud_state(pl))
+        top = self.vitals.update(self.hud_state(pl), steps)
         hint = '' if self.over is not None else self.msg_hint
         hl, hw = self.fig_lines(hint, W - 4, body)
         h['hint'].sx = max(1, (W - hw) // 2)
@@ -1280,7 +1289,7 @@ class Game:
                 ui.text(o, '')
             o.sy = sc.view.height - 4 - fh - i
         for lg in self.logs:
-            lg[2] -= 1
+            lg[2] -= steps
         self.logs = [lg for lg in self.logs if lg[2] > 0]
         if self.mode == 'play' and getattr(self, 'level', None):
             n = min(60, W - 2)

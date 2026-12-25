@@ -136,11 +136,11 @@ class Hud:
         for name in ('flash', 'heal', 'shot', 'slide', 'gain_t', 'kill_t', 'intro'):
             setattr(self, name, max(0.0, getattr(self, name) - dt))
 
-    def update(self, s):
+    def update(self, s, steps=1):
         sc = self.scene
         W = sc.view.width
         ft.configure(sc.view.height)
-        dt = 30.0 / CLK.fps
+        dt = 30.0 / CLK.fps * steps
         self.used = set()
         self.animate(s, dt)
         minimal = cfg['graphics']['hud_minimal']
@@ -177,15 +177,18 @@ class Hud:
             self.put('hptext', 'HP %3d' % hp, x, 0, number)
         self.meter('hp', x + nw, 0, bar_w, self.hp_show / top, color, self.ghost / top)
         blink = int(self.t / 8) % 2
+        row = 3 if big else 2
         if s['ar'] > 0:
             if not big:
                 self.put('artext', 'AR %3d' % s['ar'], x, 1, BLUE)
             self.meter('ar', x + nw, 1, bar_w, s['ar'] / 100.0, BLUE)
-        elif s['bleeding']:
-            self.put('bleed', 'BLEEDING  blood %d' % s['blood'], x + nw, 1, (255, 70, 70) if blink else (170, 40, 40))
-        else:
+        elif not s['bleeding']:
             self.put('health', 'HEALTH' if big else '', x + nw, 1, DIM)
-        row = 3 if big else 2
+        if s['bleeding']:
+            line = 2 if s['ar'] > 0 else 1
+            self.put('bleed', 'BLEEDING  blood %d' % s['blood'], x + nw, line, (255, 70, 70) if blink else (170, 40, 40))
+            if not big:
+                row = max(row, line + 1)
 
         gun = s['gun'] and not s['armless']
         low = gun and s['ammo'] <= max(1, s['mag'] // 4)

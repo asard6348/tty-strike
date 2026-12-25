@@ -801,7 +801,25 @@ class World:
             self.disturbed.append((box, structural))
 
     def apart(self, o):
-        return not getattr(o, 'checked', False) and len(self.pieces(o.physics.getpixels())) > 1
+        return not getattr(o, 'checked', False) and not self.joined(o.physics.getpixels(), o.physics.bounds())
+
+    @staticmethod
+    def joined(cells, box):
+        if not cells:
+            return True
+        x0, x1, y0, y1 = box
+        if len(cells) == (x1 - x0 + 1) * (y1 - y0 + 1):
+            return True
+        span = x1 - x0 + 3
+        left = {y * span + x for x, y in cells}
+        stack = [left.pop()]
+        while stack:
+            k = stack.pop()
+            for n in (k + 1, k - 1, k + span, k - span):
+                if n in left:
+                    left.remove(n)
+                    stack.append(n)
+        return not left
 
     def wake_resting(self):
         entries, self.disturbed = self.disturbed, []
