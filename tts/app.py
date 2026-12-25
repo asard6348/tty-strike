@@ -6,6 +6,7 @@ from ttyengine import Session
 
 import random
 
+from . import closing
 from . import figtext as ft
 from .config import cfg, save_slot, load_slot, delete_slot, BASE
 from .data import TIPS
@@ -333,8 +334,12 @@ def run():
     world = session.World()
     world.launch(Handle)
     world.scene.framerate = fps
+    closing.watch(session)
     try:
         session.run()
+    except SystemExit:
+        if not closing.hung_up():
+            raise
     finally:
         for app in LIVE:
             if app.game is not None and app.screen is app.game:
@@ -343,3 +348,4 @@ def run():
                 except Exception:
                     pass
         cfg.save()
+        closing.saved()

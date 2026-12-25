@@ -6,5 +6,6 @@ dist/
 .venv/
 venv/
 saves/*
+music/UNUSED*
 config.json
 crash.log
