@@ -302,7 +302,7 @@ class MainMenu:
             if self.notice_t > 360:
                 self.app.notice = ''
                 self.notice_t = 0
-                self.refresh()
+                self.refresh_buttons()
         sc = self.scene
         W, Hh = sc.view.width, sc.view.height
         if self.mode == 'main' and self.t % 3 == 0 and self.tip.transform is not None:
