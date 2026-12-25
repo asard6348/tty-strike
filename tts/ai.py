@@ -3,7 +3,7 @@ import random
 
 from .config import cfg
 from .data import WEAPONS, FIGHTERS
-from .util import CLK, rnd, clamp, bresenham
+from .util import CLK, PX, rnd, clamp, bresenham
 
 # ---------------------------------------------------------------- HELPERS
 def level():
@@ -19,6 +19,8 @@ RANGES = {
 
 SIGHT_K = 2.5
 LONG_SHOTS = ('bullet', 'plasma', 'rail', 'beam')
+WALL_LOOK = 3
+JUMP_REACH = (999, 44, 30, 20, 12)
 
 
 def reach_of(f):
@@ -182,22 +184,24 @@ class Brain:
             return False
         return True
 
-    def edge_ahead(self, f):
+    def edge_ahead(self, f, dist=5):
         cx, cy = f.center()
         world = f.game.world
-        x = int(round(cx + f.intent['mv'] * 5))
+        x = int(round(cx + f.intent['mv'] * dist))
         for k in range(0, 14):
             if world.terrain_at(x, int(round(cy - 3 - k))):
                 return False
         return True
 
-    def sim_jump(self, f, mv):
+    def sim_jump(self, f, mv, limit=999):
         from .fighters import WALK_SPEED, MOVE_BOOST
         world = f.game.world
         cx, cy = f.center()
         sp = WALK_SPEED * MOVE_BOOST * f.spec['speed'] * f.intent.get('boost', 1.0) if mv else 0.0
         x, y, vy = cx, cy, 0.95
         for _ in range(90):
+            if (x - cx) * mv >= limit:
+                mv = 0
             x += mv * sp
             y += vy
             vy -= 0.06
@@ -227,8 +231,11 @@ class Brain:
         if not mv:
             return False
         cx, cy = f.center()
-        plan = self.sim_jump(f, mv)
-        if plan is None or (plan[0] - cx) * mv < 6 or plan[1] < cy - 9:
+        for limit in JUMP_REACH:
+            plan = self.sim_jump(f, mv, limit)
+            if plan is not None and (plan[0] - cx) * mv >= 6 and plan[1] >= cy - 9:
+                break
+        else:
             return False
         it = f.intent
         it['jump'] = True
@@ -264,6 +271,28 @@ class Brain:
         self.commit_t = CLK.sec(0.9)
         return True
 
+    def wall_ahead(self, f, mv):
+        if not f.box_on:
+            return False
+        from .fighters import STEP_UP, AUTO_STOOP
+        world = f.game.world
+        bt = f.box.transform
+        bx, top = int(round(bt.x)), int(round(bt.y))
+        h = f.box_h - f.cut
+        level = top - h + 1
+        near = bx + f.box_w * PX if mv > 0 else bx - 1
+        for i in range(WALL_LOOK):
+            col = near + mv * i
+            rise = 0
+            while rise <= STEP_UP and world.terrain_at(col, level + rise):
+                rise += 1
+            if rise > STEP_UP:
+                return True
+            level += rise
+            if any(world.terrain_at(col, r) for r in range(level + 1, level + h - AUTO_STOOP)):
+                return True
+        return False
+
     def hop(self, f):
         it = f.intent
         if f.fig is None or not it['mv']:
@@ -272,31 +301,34 @@ class Brain:
         if self.flip_t > 0:
             self.flip_t -= 1
             it['mv'] = self.dir
-        parts = f.fig.parts
-        side = 1 if it['mv'] > 0 else 0
-        blocked = any(p.physics.sides[side] for n, p in parts.items() if n in ('torso', 'lshin', 'rshin', 'lthigh', 'rthigh') and n not in f.severed)
+        mv = it['mv']
         if not f.grounded:
-            if blocked:
+            if f.climbing or f.ledge is not None:
+                return
+            if not self.drop_ok:
                 it['jump_held'] = True
-                if adv and f.air_t > 3 and f.vy_est <= CLK.v(0.05) and f.wj_cd < f.game.tick:
-                    it['jump'] = True
-            elif adv and not self.drop_ok and f.coyote > 0 and f.air_t < 6 and not f.climbing:
+            if adv and f.air_t > 3 and f.vy_est <= CLK.v(0.05) and f.wj_cd < f.game.tick and f.wall_side(mv) == mv:
+                it['jump'] = True
+            elif adv and not self.drop_ok and f.coyote > 0 and f.air_t < 6:
                 self.gap_jump(f)
             return
         if not self.drop_ok and not f.climbing and self.edge_ahead(f):
+            if not self.edge_ahead(f, 3):
+                return
             if adv and self.gap_jump(f):
                 return
-            self.dir = -it['mv']
+            self.dir = -mv
             it['mv'] = 0
             self.stuck = 0
             return
         cx, cy = f.center()
+        blocked = self.wall_ahead(f, mv)
         if self.last_x is not None and abs(cx - self.last_x) < 0.05:
             self.stuck += 1
         else:
             self.stuck = 0
         self.last_x = cx
-        if blocked and self.stuck > (0 if adv else 2):
+        if blocked:
             it['jump'] = True
             it['jump_held'] = True
         if blocked and self.stuck > 22:

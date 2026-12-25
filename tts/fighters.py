@@ -25,6 +25,7 @@ WIDE = {'lshin': (-140.0, 140.0), 'rshin': (-140.0, 140.0), 'lforearm': (-150.0,
 # sizes are in PIXELS (1 px = 2 cells wide x 1 cell tall); joint shifts are in cells
 STOOP = 3
 STEP_UP = 2
+SLOPE_RUN = 4
 LEDGE_RISE = 5
 STEP_DOWN = 3       # rows of drop that count as a step (no fall) when walking off an edge
 ENEMY_DMG = 0.6       # hostile fighters deal this share of their weapons' damage to the player
@@ -768,6 +769,38 @@ class Fighter:
         self.gnd_t = 0
         return wall
 
+    def slope_speed(self, vx):
+        if not self.box_on or not vx:
+            return vx
+        world = self.game.world
+        bt = self.box.transform
+        bx, top = iround(bt.x), iround(bt.y)
+        bw = self.box_w * PX
+        bottom = top - (self.box_h - self.cut) + 1
+        side = 1 if vx > 0 else -1
+        lead = bx + bw - 1 if side > 0 else bx
+        trail = bx if side > 0 else bx + bw - 1
+        climb = drop = 0
+        level = bottom
+        for i in range(1, SLOPE_RUN + 1):
+            rise = 0
+            while rise <= STEP_UP and world.terrain_at(lead + side * i, level + rise):
+                rise += 1
+            if rise > STEP_UP:
+                break
+            level += rise
+            climb += rise
+        level = bottom
+        for i in range(1, SLOPE_RUN + 1):
+            fall = 0
+            while fall <= STEP_DOWN and not world.terrain_at(trail + side * i, level - 1 - fall):
+                fall += 1
+            if fall > STEP_DOWN:
+                break
+            level -= fall
+            drop += fall
+        return vx / math.hypot(1.0, max(climb, drop) / float(SLOPE_RUN) / self.game.scene.aspect)
+
     # ------------------------------------------------------------ UPDATE
     def view_gap(self):
         pl = self.game.player
@@ -935,10 +968,14 @@ class Fighter:
             self.coyote = CLK.sec(COYOTE_S) if self.get_vel()[1] <= CLK.v(0.1) else 0
             if mv and vx * mv > 0 and (want_jump or self.vy_est > CLK.v(0.05)) and self.wall_side(mv) == mv:
                 vx = -mv * CLK.v(0.03)
-            self.cur_vx = vx
-            self.set_vel(vx, None)
-            wall = not (want_jump and not stunned and not crouched) and self.step_up(vx)
-            if want_jump and not stunned and not crouched:
+            leap = want_jump and not stunned and not crouched
+            gait = vx if leap else self.slope_speed(vx)
+            if leap and mv and vx * mv > 0 and (self.low_obstacle(mv) or 0) > STEP_UP:
+                gait = -mv * CLK.v(0.03)
+            self.cur_vx = gait
+            self.set_vel(gait, None)
+            wall = not leap and self.step_up(gait)
+            if leap:
                 self.coyote = 0
                 self.jump_buf = 0
                 self.set_vel(vx, CLK.v(0.95))
@@ -963,6 +1000,8 @@ class Fighter:
                     self.cur_vx = vx
                 elif low > STEP_UP:
                     hop = CLK.v(math.sqrt(2 * 0.06 * (low + 1.6)))
+                    vx = -mv * CLK.v(0.03)
+                    self.cur_vx = vx
                     if self.get_vel()[1] >= hop * 0.7:
                         hop = None
             cur = self.cur_vx
