@@ -80,9 +80,9 @@ class Game:
         self.lock_min = self.lock_max = 0.0
         scene = self.scene
         CLK.set(cfg['graphics']['fps'])
-        scene.gravity = (0, -CLK.grav(0.06))
+        scene.physics.gravity = (0, -CLK.grav(0.06))
         scene.framerate = CLK.fps
-        scene.camx = scene.camy = 0
+        scene.camera.transform.x = scene.camera.transform.y = 0
         self.app.world.pausephysics = False
         self.world = World(self)
         self.fx = Fx(self)
@@ -181,7 +181,7 @@ class Game:
         self.world.clear()
         self.ui.clear()
         self.hud_built = False
-        self.scene.camx = self.scene.camy = 0
+        self.scene.camera.transform.x = self.scene.camera.transform.y = 0
 
     def spawn_player(self, x, y, carry=None):
         name = cfg['player']['name']
@@ -223,7 +223,7 @@ class Game:
 
     def activate_pending(self, force=False):
         xs = (self.human_xs() or [0]) + self.ally_xs()
-        rad = self.scene.dimx * 0.6 + 45
+        rad = self.scene.view.width * 0.6 + 45
         keep = []
         count = 0
         for sp in self.pending:
@@ -247,7 +247,7 @@ class Game:
 
     def deactivate_far(self):
         xs = (self.human_xs() or [self.player.center()[0]]) + self.ally_xs()
-        rad = (self.scene.dimx * 0.6 + 45) * 1.35
+        rad = (self.scene.view.width * 0.6 + 45) * 1.35
         removed = 0
         for f in list(self.fighters):
             if removed >= 2:
@@ -275,7 +275,7 @@ class Game:
                 f.ai.alerted(f, attacker)
 
     def camera_center(self):
-        return self.scene.camx + self.scene.dimx / 2, self.scene.camy - self.scene.dimy / 2
+        return self.scene.camera.transform.x + self.scene.view.width / 2, self.scene.camera.transform.y - self.scene.view.height / 2
 
     def on_death(self, f, attacker, cause, headshot):
         pl = self.player
@@ -460,7 +460,7 @@ class Game:
             self.mouse_moved = False
         if self.mouse_moved:
             mx, my = self.mouse
-            it['aim'] = (sc.camx + mx, sc.camy - my)
+            it['aim'] = (sc.camera.transform.x + mx, sc.camera.transform.y - my)
         elif tool:
             it['aim'] = self.keyaim.point or (cx + pl.face * 25, cy)
         else:
@@ -482,11 +482,11 @@ class Game:
             if not self.aim_pressed():
                 ka.offset = ka.point = None
                 return
-            start = (sc.camx + self.mouse[0], sc.camy - self.mouse[1])
+            start = (sc.camera.transform.x + self.mouse[0], sc.camera.transform.y - self.mouse[1])
             self.mouse_moved = False
             ka.offset = None
         if self.editor.free_cam:
-            anchor = (sc.camx + sc.dimx // 2, sc.camy - sc.dimy // 2)
+            anchor = (sc.camera.transform.x + sc.view.width // 2, sc.camera.transform.y - sc.view.height // 2)
             start = start or anchor
         else:
             anchor = self.player.center()
@@ -684,10 +684,10 @@ class Game:
             tx, ty = pl.box.transform.center() if pl.box_on else pl.center()
             if self.mouse_moved and not self.player.dead and not self.menu:
                 mx, my = self.mouse
-                tx += (mx - sc.dimx / 2) * 0.28
-                ty -= (my - sc.dimy / 2) * 0.28
+                tx += (mx - sc.view.width / 2) * 0.28
+                ty -= (my - sc.view.height / 2) * 0.28
         W = self.world.w
-        half_w, half_h = sc.dimx / 2.0, sc.dimy / 2.0
+        half_w, half_h = sc.view.width / 2.0, sc.view.height / 2.0
         tx = clamp(tx, half_w, max(half_w, W - half_w))
         ty = clamp(ty, -H + half_h + 1, 2 - half_h)
         cam = getattr(self, 'cam_c', None)
@@ -700,8 +700,8 @@ class Game:
         ox, oy = self.fx.offset()
         cx_i = sc.iround(cam[0] + ox)
         cy_i = sc.iround(cam[1] + oy)
-        sc.follow(cx_i + (sc.dimx % 2) * 0.5, cy_i - (sc.dimy % 2) * 0.5)
-        sc.camx, sc.camy = sc.iround(sc.camx), sc.iround(sc.camy)
+        sc.camera.follow(cx_i + (sc.view.width % 2) * 0.5, cy_i - (sc.view.height % 2) * 0.5)
+        sc.camera.transform.x, sc.camera.transform.y = sc.iround(sc.camera.transform.x), sc.iround(sc.camera.transform.y)
         self.world.update_backdrop()
         self.update_hud()
         self.ui.sync()
@@ -1056,7 +1056,7 @@ class Game:
         if self.loading is not None:
             return
         ui, sc = self.ui, self.scene
-        W, Hh = sc.dimx, sc.dimy
+        W, Hh = sc.view.width, sc.view.height
         ft.configure(Hh)
         th = cfg.theme
         bg = ui.add('\n'.join([' ' * W] * Hh), 0, 0, fg=th['accent'], z=190, bg=th['sky'])
@@ -1107,7 +1107,7 @@ class Game:
         self.vitals = Hud(ui, self.scene)
         self.hud['hint'] = ui.add('', 40, 3, fg=(255, 255, 140), z=120, font=ft.BODY, shadow=True)
         self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.COMPACT, shadow=True) for i in range(4)]
-        self.hud['bar'] = ui.add('', 1, self.scene.dimy - 1, fg=rgb(t['accent'], 0.8), z=120)
+        self.hud['bar'] = ui.add('', 1, self.scene.view.height - 1, fg=rgb(t['accent'], 0.8), z=120)
         self.hud['goal'] = ui.add('', 1, 0, fg=(255, 230, 120), z=120, font=ft.COMPACT, shadow=True)
         self.hud['cross'] = ui.add('\u254b', 0, 0, fg=(255, 255, 255), z=130)
         self.hud['over'] = ui.add('', 0, 0, fg=(255, 60, 60), z=135, font=ft.TITLE, shadow=True)
@@ -1204,7 +1204,7 @@ class Game:
                 with open(os.environ['TTS_FPSLOG'], 'a') as lf:
                     lf.write(self.dbg + '\n')
         c = pl.center()
-        return '%s pl(%.0f,%.0f) cam(%.0f,%.0f) %s' % (self.dbg, c[0], c[1], self.scene.camx, self.scene.camy, 'DEAD' if pl.dead else '')
+        return '%s pl(%.0f,%.0f) cam(%.0f,%.0f) %s' % (self.dbg, c[0], c[1], self.scene.camera.transform.x, self.scene.camera.transform.y, 'DEAD' if pl.dead else '')
 
     def update_music(self):
         if self.over is not None or self.tick % max(1, CLK.sec(0.5)) or not self.music.files.get('combat'):
@@ -1239,11 +1239,11 @@ class Game:
         ui = self.ui
         pl = self.player
         h = self.hud
-        W = sc.dimx
+        W = sc.view.width
         if pl is None:
             return
-        ft.configure(sc.dimy)
-        small = W < 80 or sc.dimy < 20
+        ft.configure(sc.view.height)
+        small = W < 80 or sc.view.height < 20
         body = ft.PLAIN if small else ft.BODY
         compact = ft.PLAIN if small else ft.COMPACT
         title = ft.TITLE if ft.width('K.I.A.', ft.TITLE) <= W - 2 and not small else ft.PLAIN
@@ -1257,20 +1257,20 @@ class Game:
         hint = '' if self.over is not None else self.msg_hint
         hl, hw = self.fig_lines(hint, W - 4, body)
         h['hint'].sx = max(1, (W - hw) // 2)
-        h['hint'].sy = max(top + 1, sc.dimy // 3)
+        h['hint'].sy = max(top + 1, sc.view.height // 3)
         ui.text(h['hint'], hl[0] if hl else '')
         ui.show(h['hint'], bool(hl))
         goal = ''
         if self.mode == 'play' and not pl.dead and getattr(self.world, 'exit_x', None) is not None:
             gdx = self.world.exit_x - pl.center()[0]
-            if abs(gdx) > sc.dimx / 2 - 6:
+            if abs(gdx) > sc.view.width / 2 - 6:
                 step = int(self.tick / max(1, CLK.sec(0.25))) % 3
                 chevrons = ('>' * (step + 1)).ljust(3) if gdx > 0 else ('<' * (step + 1)).rjust(3)
                 goal = ('EXIT %s %d' % (chevrons, abs(int(gdx)))) if gdx > 0 else ('%s EXIT %d' % (chevrons, abs(int(gdx))))
         gw = ft.width(goal, compact) if goal else 0
         fh = ft.height(compact)
         h['goal'].sx = max(1, (W - gw) // 2)
-        h['goal'].sy = max(0, sc.dimy - 3 - fh)
+        h['goal'].sy = max(0, sc.view.height - 3 - fh)
         ui.text(h['goal'], goal)
         for i, o in enumerate(h['logs']):
             if i < len(self.logs):
@@ -1279,7 +1279,7 @@ class Game:
                 ui.text(o, ft.wrap(txt, W - 4, compact)[0])
             else:
                 ui.text(o, '')
-            o.sy = sc.dimy - 2 - (fh + 1) * (i + 1)
+            o.sy = sc.view.height - 2 - (fh + 1) * (i + 1)
         for lg in self.logs:
             lg[2] -= 1
         self.logs = [lg for lg in self.logs if lg[2] > 0]
@@ -1291,7 +1291,7 @@ class Game:
             row[ex] = '\u2691'
             row[pos] = '\u25b2'
             h['bar'].sx = max(1, (W - n) // 2)
-            h['bar'].sy = sc.dimy - 1
+            h['bar'].sy = sc.view.height - 1
             ui.text(h['bar'], ''.join(row))
         else:
             ui.text(h['bar'], '')
@@ -1301,15 +1301,15 @@ class Game:
             ui.text(cr, '\U0001f7a5')
         elif cfg['graphics']['crosshair'] and self.menu is None and not pl.dead:
             ax, ay = self.keyaim.point or pl.intent['aim']
-            cr.sx, cr.sy = int(ax - sc.camx), int(sc.camy - ay)
+            cr.sx, cr.sy = int(ax - sc.camera.transform.x), int(sc.camera.transform.y - ay)
             ui.text(cr, '\U0001f7a5')
         else:
             ui.text(cr, '')
-        self.draw_effects(cr, W, sc.dimy)
+        self.draw_effects(cr, W, sc.view.height)
         ov = h['over']
         if self.over is not None and self.menu is None:
             msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'
-            ov.sx, ov.sy = max(0, (W - ft.width(msg, title)) // 2), max(0, sc.dimy // 2 - ft.height(title) // 2)
+            ov.sx, ov.sy = max(0, (W - ft.width(msg, title)) // 2), max(0, sc.view.height // 2 - ft.height(title) // 2)
             ui.text(ov, msg)
         else:
             ui.text(ov, '')

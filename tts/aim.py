@@ -11,7 +11,7 @@ def speed(key):
 
 
 def reach(scene):
-    return clamp(min(25, scene.dimy - 6, scene.dimx // 2 - 4), 8, 25)
+    return clamp(min(25, scene.view.height - 6, scene.view.width // 2 - 4), 8, 25)
 
 
 class KeyAim:
@@ -44,7 +44,7 @@ class KeyAim:
             d = 5
             while True:
                 x, y = at(d)
-                if not (0 <= x - scene.camx < scene.dimx and 0 <= scene.camy - y < scene.dimy):
+                if not (0 <= x - scene.camera.transform.x < scene.view.width and 0 <= scene.camera.transform.y - y < scene.view.height):
                     break
                 if blocked(x, y):
                     self.wall = d
@@ -60,8 +60,8 @@ class KeyAim:
         step = 1.5 * speed('cursor')
         x = anchor[0] + self.offset[0] + (right - left) * step
         y = anchor[1] + self.offset[1] + (up - down) * step * 0.5
-        x = clamp(x, scene.camx + 1, scene.camx + scene.dimx - 2)
-        y = clamp(y, scene.camy - scene.dimy + 2, scene.camy - 1)
+        x = clamp(x, scene.camera.transform.x + 1, scene.camera.transform.x + scene.view.width - 2)
+        y = clamp(y, scene.camera.transform.y - scene.view.height + 2, scene.camera.transform.y - 1)
         self.offset = [x - anchor[0], y - anchor[1]]
         self.point = (x, y)
         return self.point

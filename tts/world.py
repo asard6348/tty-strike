@@ -295,17 +295,17 @@ class World:
             o.discard()
         self.back = []
         sc = self.scene
-        self.back_dims = (sc.dimx, sc.dimy)
+        self.back_dims = (sc.view.width, sc.view.height)
         if not cfg['graphics']['parallax']:
             return
         rng = random.Random(self.level.seed if self.level else 1)
         far = self.theme['far']
         layers = ((0.04, 0, 'stars'), (0.22, 0.55, 'sky'), (0.45, 0.8, 'sky'))
         for f, br, kind in layers:
-            width = max(210, sc.dimx // PX + 40)
+            width = max(210, sc.view.width // PX + 40)
             if kind == 'stars':
                 rows = []
-                for _ in range(max(26, sc.dimy + 4)):
+                for _ in range(max(26, sc.view.height + 4)):
                     rows.append(''.join('█' if rng.random() < 0.02 else ' ' for _ in range(width)))
                 art, col, z = px('\n'.join(rows)), rgb(self.theme['accent'], 0.8), -50
             else:
@@ -322,7 +322,7 @@ class World:
                 rows = []
                 for r in range(top):
                     rows.append(''.join(('█' if r >= top - h else ' ') for h in heights[:width]))
-                rows += ['█' * width] * max(60, sc.dimy * 2)
+                rows += ['█' * width] * max(60, sc.view.height * 2)
                 art, col, z = px('\n'.join(rows)), rgb(far, 0.55 + br * 0.45), -40 + int(f * 10)
             tile = width * PX
             for k in range(2):
@@ -333,15 +333,15 @@ class World:
 
     def update_backdrop(self):
         sc = self.scene
-        if self.back and (sc.dimx, sc.dimy) != self.back_dims and (sc.dimx > self.back_dims[0] or sc.dimy > self.back_dims[1]):
+        if self.back and (sc.view.width, sc.view.height) != self.back_dims and (sc.view.width > self.back_dims[0] or sc.view.height > self.back_dims[1]):
             self.build_backdrop()
-        camx, camy = sc.camx, sc.camy
+        camx, camy = sc.camera.transform.x, sc.camera.transform.y
         for o in self.back:
             f, ground, tile, k = o.par
             t = o.transform
             t.x = camx - sc.iround((f * camx) % tile) + k * tile - 10
             if ground:
-                t.y = sc.iround(max(camy - sc.dimy * 0.55 - 6, -(H - 8)))
+                t.y = sc.iround(max(camy - sc.view.height * 0.55 - 6, -(H - 8)))
             else:
                 t.y = camy
 
@@ -536,7 +536,7 @@ class World:
 
     def item_fx(self):
         cx = self.game.camera_center()[0]
-        reach = self.scene.dimx * 0.7
+        reach = self.scene.view.width * 0.7
         fx = self.game.fx
         for o in self.items:
             t = getattr(o, 'transform', None)
@@ -738,7 +738,7 @@ class World:
                 return False
             cells = []
             for x, y in lone:
-                cells.extend(o.transform.world_to_rtext_all(x, y))
+                cells.extend(o.transform._world_to_rtext_all(x, y))
             return o.transform._clear(cells)
         except Exception:
             return False

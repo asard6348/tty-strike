@@ -60,11 +60,11 @@ class UI:
 
     @property
     def w(self):
-        return self.scene.dimx
+        return self.scene.view.width
 
     @property
     def h(self):
-        return self.scene.dimy
+        return self.scene.view.height
 
     def add(self, text, sx, sy, fg=None, z=100, alpha=None, font=None, shadow=False, bg=None, bgalpha=None):
         if font and text:
@@ -93,7 +93,7 @@ class UI:
 
     def place(self, o):
         sc = self.scene
-        x, y = iround(sc.camx) + o.sx, iround(sc.camy) - o.sy
+        x, y = iround(sc.camera.transform.x) + o.sx, iround(sc.camera.transform.y) - o.sy
         t = o.transform
         t.x, t.y = x, y
         if o.sh is not None:
@@ -101,7 +101,7 @@ class UI:
 
     def sync(self):
         sc = self.scene
-        bx, by = iround(sc.camx), iround(sc.camy)
+        bx, by = iround(sc.camera.transform.x), iround(sc.camera.transform.y)
         for o in self.objs:
             x, y = bx + o.sx, by - o.sy
             t = o.transform

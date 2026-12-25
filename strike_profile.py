@@ -78,7 +78,7 @@ def _census(scene):
         pass
     for key, getter in (
         ('lights', lambda: len(scene.lights)),
-        ('solids', lambda: len(scene.solids)),
+        ('solids', lambda: len(scene.physics.solids)),
         ('ambient', lambda: scene.ambient),
         ('target_fps', lambda: scene.framerate),
     ):

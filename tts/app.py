@@ -31,7 +31,7 @@ class Loading:
         sc = app.scene
         th = cfg.theme
         sc.bgcolor = th['sky']
-        W, H = sc.dimx, sc.dimy
+        W, H = sc.view.width, sc.view.height
         ft.configure(H)
         font = ft.BODY
         for f in (ft.TITLE, ft.BODY, ft.PLAIN):
@@ -83,7 +83,7 @@ class App:
         self.game = None
         self.error = None
         self.notice = term.STATE['notice']
-        self._dims = (scene.dimx, scene.dimy)
+        self._dims = (scene.view.width, scene.view.height)
         inp = session.inp
         inp.onkey(None, self.on_key, 'any')
         inp.onmouse('any', self.on_mouse)
@@ -93,7 +93,7 @@ class App:
     def reset_scene(self):
         for o in list(self.scene.objs):
             o.discard()
-        self.scene.camx = self.scene.camy = 0
+        self.scene.camera.transform.x = self.scene.camera.transform.y = 0
         self.scene.ambient = 1.0
         self.scene.framerate = 30
         self.scene.bgcolor = cfg.theme['sky']
@@ -267,7 +267,7 @@ class App:
         g = self.game
         live = scr is g and not g.paused and g.menu is None and g.mp is None
         self.world.catchup = int(self.scene.framerate * CATCH_UP_SECONDS) if live else 0
-        dims = (self.scene.dimx, self.scene.dimy)
+        dims = (self.scene.view.width, self.scene.view.height)
         if dims != self._dims:
             self._dims = dims
             try:

@@ -58,12 +58,12 @@ class MainMenu:
     def build(self):
         sc = self.scene
         ui = self.ui
-        W, Hh = sc.dimx, sc.dimy
+        W, Hh = sc.view.width, sc.view.height
         th = cfg.theme
         self.theme = th
         sc.bgcolor = th['sky']
         sc.ambient = 1.0
-        sc.gravity = (0, -0.06)
+        sc.physics.gravity = (0, -0.06)
         rng = random.Random(7)
         layers = [(0.5, 0.4, 8, 16), (0.95, 0.7, 4, 10)]
         self.sky = []
@@ -104,7 +104,7 @@ class MainMenu:
     def build_main(self):
         ui = self.ui
         sc = self.scene
-        W, Hh = sc.dimx, sc.dimy
+        W, Hh = sc.view.width, sc.view.height
         th = self.theme
         self.btns = []
         ft.configure(Hh)
@@ -156,7 +156,7 @@ class MainMenu:
         self.btns, self.title_o = [], []
 
     def title_lines(self, mode):
-        W, Hh = self.scene.dimx, self.scene.dimy
+        W, Hh = self.scene.view.width, self.scene.view.height
         th = self.theme
         styler = self.app.session.styler
         limit = int(W * 0.52)
@@ -185,7 +185,7 @@ class MainMenu:
     def build_showcase(self):
         sc = self.scene
         ui = self.ui
-        W, Hh = sc.dimx, sc.dimy
+        W, Hh = sc.view.width, sc.view.height
         spec = dict(FIGHTERS['player'])
         spec['armor'] = rgb(self.theme['accent'], 0.8)
         gx = int(W * 0.72)
@@ -194,8 +194,8 @@ class MainMenu:
         if gx - 13 < 8 + self.btn_w + 4 or gy < 16:
             self.mx = (W // 2, 5)
             return
-        wx = (iround(sc.camx) + gx) // PX * PX
-        wy = iround(sc.camy) - gy
+        wx = (iround(sc.camera.transform.x) + gx) // PX * PX
+        wy = iround(sc.camera.transform.y) - gy
         ground = sc.obj().create(px(ansi_fg(rgb(self.theme['alt'], 0.9)) + '█' * 19 + RESET + '\n' + ansi_fg(rgb(self.theme['alt'], 0.6)) + '█' * 19 + RESET), wx - 19 - (19 % PX) + 1 - 1, wy, dynamic=False, z=5)
         self.ground = ground
         self.hero = sc.obj().create(None, wx - 2, wy + 7, humanoid={'parts': make_parts(spec), 'cycles': CYCLES, 'physics': {'friction': 0.0, 'bounciness': 0.0}, 'joints': {g: {'physical': False} for g in ('arm', 'forearm', 'thigh', 'shin', 'head')}}, z=10)
@@ -207,7 +207,7 @@ class MainMenu:
 
     # ------------------------------------------------------------ BUTTONS
     def room(self):
-        return max(8, self.scene.dimx - 6)
+        return max(8, self.scene.view.width - 6)
 
     def wrap_parts(self, parts, wide=5):
         room = self.room()
@@ -245,7 +245,7 @@ class MainMenu:
         return hint + len(self.wrap_parts(self.stat_parts())) + len(self.wrap_parts(self.key_parts())) + 3
 
     def layout_footer(self):
-        W, Hh = self.scene.dimx, self.scene.dimy
+        W, Hh = self.scene.view.width, self.scene.view.height
         rows = self.footer_rows()
         counts = [o.transform.text.count('\n') + 1 for o in (self.hint, self.stats, self.keys)]
         rows = max(rows, sum(counts) + 3)
@@ -293,7 +293,7 @@ class MainMenu:
         if self.panel is not None:
             self.panel.tick()
         if self.foot_scan is not None:
-            run = max(1, self.scene.dimx - max(3, self.scene.dimx // 10))
+            run = max(1, self.scene.view.width - max(3, self.scene.view.width // 10))
             spot = int(self.t * 30.0 / CLK.fps) % (run * 2)
             self.foot_scan.sx = spot if spot < run else run * 2 - spot
         if self.app.notice and self.mode == 'main':
@@ -304,7 +304,7 @@ class MainMenu:
                 self.notice_t = 0
                 self.refresh()
         sc = self.scene
-        W, Hh = sc.dimx, sc.dimy
+        W, Hh = sc.view.width, sc.view.height
         if self.mode == 'main' and self.t % 3 == 0 and self.tip.transform is not None:
             off = (self.t // 3) % self.tip_period
             self.ui.text(self.tip, self.tip_str[off:off + W])
@@ -332,7 +332,7 @@ class MainMenu:
         self.ui.sync()
 
     def follow_cursor(self):
-        W, Hh = self.scene.dimx, self.scene.dimy
+        W, Hh = self.scene.view.width, self.scene.view.height
         if self.mouse_moved:
             nx = clamp(self.mx[0] / max(1.0, W - 1.0) * 2.0 - 1.0, -1.0, 1.0)
             ny = clamp(self.mx[1] / max(1.0, Hh - 1.0) * 2.0 - 1.0, -1.0, 1.0)
@@ -392,7 +392,7 @@ class MainMenu:
         fig = self.fig
         mx, my = self.mx
         hc = self.hero.humanoid.parts['torso'].transform.center()
-        ax, ay = sc.camx + mx, sc.camy - my
+        ax, ay = sc.camera.transform.x + mx, sc.camera.transform.y - my
         phi = math.atan2(2 * (ay - (hc[1] + 1)), ax - hc[0])
         a = arm_angle(math.cos(phi), math.sin(phi) * 0.5)
         bob = math.sin(self.t * 0.07) * 3
@@ -486,7 +486,7 @@ class MainMenu:
         self.mode = kind
         self.confirm = None
         self.panel_kind = kind
-        W = self.scene.dimx
+        W = self.scene.view.width
         if self.btns:
             self.clear_main()
         self.build_panel(initial=True)
@@ -610,7 +610,7 @@ class MainMenu:
             siblings = [self.multi_items(m) for m in (0, 1) if m != cfg['multiplayer']['mode']]
         else:
             siblings = [self.panel_items(k)[0] for k in ('play', 'sandbox') if k != kind]
-        W = self.scene.dimx
+        W = self.scene.view.width
         sel = 0 if kind == 'multi' else 2
         if self.panel is not None:
             if not initial:
@@ -788,17 +788,17 @@ class Settings(SettingsPanel):
         sc = self.scene
         sc.bgcolor = cfg.theme['sky']
         sc.ambient = 1.0
-        ft.configure(sc.dimy)
+        ft.configure(sc.view.height)
         self.header = self.ui.add('SETTINGS', 4, 1, fg=cfg.theme['accent'], z=60, font=ft.TITLE, shadow=True)
-        self.note = self.ui.add('', 4, sc.dimy - 2, fg=tint('text'), z=60)
+        self.note = self.ui.add('', 4, sc.view.height - 2, fg=tint('text'), z=60)
         self.build(sel)
 
     def build(self, sel=None):
         if self.menu is not None:
             sel = self.menu.sel if sel is None else sel
             self.menu.destroy()
-        ft.configure(self.scene.dimy)
-        W, H = self.scene.dimx, self.scene.dimy
+        ft.configure(self.scene.view.height)
+        W, H = self.scene.view.width, self.scene.view.height
         font = ft.PLAIN
         for f in (ft.TITLE, ft.M, ft.S):
             if ft.width('SETTINGS', f) <= W - 8 and ft.height(f) + 2 + 12 <= H:
@@ -807,7 +807,7 @@ class Settings(SettingsPanel):
         compact = H < 22
         self.header.font = font
         self.ui.text(self.header, '' if compact else 'SETTINGS')
-        self.note.sy = self.scene.dimy - 2
+        self.note.sy = self.scene.view.height - 2
         items = self.items()
         top = 1 if compact else ft.height(font) + 2
         self.menu = Menu(self.ui, self.sfx, items, '', z=100, on_back=self.back, on_change=self.on_change, anchor='center', margin=(top, 2 if compact else 4), uniform=self.other_tabs())
@@ -860,7 +860,7 @@ class Credits:
         self.scene.bgcolor = th['sky']
         self.bg = th['sky']
         self.lines = []
-        W, Hh = self.scene.dimx, self.scene.dimy
+        W, Hh = self.scene.view.width, self.scene.view.height
         gap = 5 if Hh >= 36 else 3
         y = Hh
         for a, b in CREDITS:
@@ -878,7 +878,7 @@ class Credits:
         self.foot = self.ui.add('', 0, Hh - 2, fg=tint('text'), z=70)
 
     def fade(self, ln):
-        Hh = self.scene.dimy
+        Hh = self.scene.view.height
         y, h = ln[1], ln[2]
         edge = min(y + h / 2.0, Hh - 3 - (y + h / 2.0))
         k = clamp(edge / self.FADE_ROWS, 0.0, 1.0)
@@ -890,14 +890,14 @@ class Credits:
 
     def update(self):
         self.t += 1
-        W, Hh = self.scene.dimx, self.scene.dimy
+        W, Hh = self.scene.view.width, self.scene.view.height
         for ln in self.lines:
             ln[1] -= 5.4 / CLK.fps
             ln[0].sy = int(ln[1])
             self.fade(ln)
         if all(ln[1] + ln[2] < 0 for ln in self.lines):
             for ln in self.lines:
-                ln[1] += self.scene.dimy + self.span
+                ln[1] += self.scene.view.height + self.span
         msg = 'Press any key to return'
         self.foot.sx = max(0, (W - len(msg)) // 2)
         self.ui.text(self.foot, msg)

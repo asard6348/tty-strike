@@ -138,14 +138,14 @@ class Hud:
 
     def update(self, s):
         sc = self.scene
-        W = sc.dimx
-        ft.configure(sc.dimy)
+        W = sc.view.width
+        ft.configure(sc.view.height)
         dt = 30.0 / CLK.fps
         self.used = set()
         self.animate(s, dt)
         minimal = cfg['graphics']['hud_minimal']
         width = max(18, min(38, (W - 3) // 2))
-        big = W >= 80 and sc.dimy >= 20 and not ft.plain_only() and width >= 34
+        big = W >= 80 and sc.view.height >= 20 and not ft.plain_only() and width >= 34
         lx, rx = 0, W - width
         left = self.vitals(s, lx + 2, width - 3, big, minimal)
         right = self.mission(s, rx + 1, width - 3, big, minimal)

@@ -366,7 +366,7 @@ class ClientView:
         self.node.on('@leave', self.on_leave)
         self.cross = self.ui.add('\U0001f7a5', 0, 0, fg=(255, 255, 255), z=200)
         self.vitals = Hud(self.ui, self.scene)
-        self.mouse_pos = (self.scene.dimx // 2, self.scene.dimy // 2)
+        self.mouse_pos = (self.scene.view.width // 2, self.scene.view.height // 2)
 
     def destroy(self):
         try:
@@ -400,7 +400,7 @@ class ClientView:
 
     def on_resize(self):
         self.cam = None
-        self.mouse_pos = (min(self.mouse_pos[0], self.scene.dimx - 1), min(self.mouse_pos[1], self.scene.dimy - 1))
+        self.mouse_pos = (min(self.mouse_pos[0], self.scene.view.width - 1), min(self.mouse_pos[1], self.scene.view.height - 1))
         if self.menu is not None:
             self.menu.relayout()
         self.ui.sync()
@@ -519,7 +519,7 @@ class ClientView:
             self.face = mv
         tool = sandbox and not self.hud.get('tool', 'FIGHT').startswith('FIGHT')
         if self.moved and rs is not None:
-            aim = (rs.camx + self.mouse_pos[0], rs.camy - self.mouse_pos[1])
+            aim = (rs.camera.transform.x + self.mouse_pos[0], rs.camera.transform.y - self.mouse_pos[1])
         elif tool and rs is not None:
             aim = self.keyaim.cursor(rs, t, self.aim or t, al, ar, up, dn)
         elif rs is not None:
@@ -547,8 +547,8 @@ class ClientView:
             self.cam = [tx, ty]
         self.cam[0] += (tx - self.cam[0]) * 0.35
         self.cam[1] += (ty - self.cam[1]) * 0.35
-        rs.camx = int(round(self.cam[0] - rs.dimx / 2))
-        rs.camy = int(round(self.cam[1] + rs.dimy / 2))
+        rs.camera.transform.x = int(round(self.cam[0] - rs.view.width / 2))
+        rs.camera.transform.y = int(round(self.cam[1] + rs.view.height / 2))
 
     def text(self, key, text, x, y, fg=(230, 240, 255), z=120):
         old = self.lines.get(key)
@@ -565,7 +565,7 @@ class ClientView:
 
     def draw_hud(self):
         h = self.hud
-        W, H = self.scene.dimx, self.scene.dimy
+        W, H = self.scene.view.width, self.scene.view.height
         if h.get('hp') is not None:
             sandbox = h.get('tool', '') if self.hello.get('mode') == 'sandbox' else None
             extra = [('%s  %s' % (name, 'DOWN' if dead else hp), (170, 190, 220)) for name, hp, dead in h.get('players', [])]
@@ -609,7 +609,7 @@ class ClientView:
             if self.moved:
                 cr.sx, cr.sy = self.mouse_pos
             elif self.aim is not None:
-                cr.sx, cr.sy = int(self.aim[0] - rs.camx), int(rs.camy - self.aim[1])
+                cr.sx, cr.sy = int(self.aim[0] - rs.camera.transform.x), int(rs.camera.transform.y - self.aim[1])
             self.ui.text(cr, '\U0001f7a5')
         else:
             self.ui.text(cr, '')

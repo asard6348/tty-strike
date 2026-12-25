@@ -7,6 +7,7 @@ MIN_PYTHON = (3, 9)
 MIN_ENGINE = (0, 2, 4)
 NEEDED = (
     ('ttyengine', 'Session'),
+    ('ttyengine.camera', 'Camera'),
     ('ttyengine.ansi', 'collapse_color'),
     ('ttyengine.compositor', 'Compositor'),
     ('ttyengine.components.physics', 'physics.unghost'),

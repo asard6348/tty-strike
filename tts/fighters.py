@@ -769,7 +769,7 @@ class Fighter:
         pl = self.game.player
         if pl is None:
             return 0
-        return abs(self.center()[0] - pl.center()[0]) - (self.game.scene.dimx * 0.5 + 12)
+        return abs(self.center()[0] - pl.center()[0]) - (self.game.scene.view.width * 0.5 + 12)
 
     def snap_limbs(self):
         snap_fig(self.fig)

@@ -68,10 +68,10 @@ class Editor:
         elif g.keyaim.point is not None:
             return g.keyaim.point
         elif self.free_cam:
-            mx, my = g.scene.dimx // 2, g.scene.dimy // 2
+            mx, my = g.scene.view.width // 2, g.scene.view.height // 2
         else:
             return tuple(g.player.intent['aim'])
-        return g.scene.camx + mx, g.scene.camy - my
+        return g.scene.camera.transform.x + mx, g.scene.camera.transform.y - my
 
     @property
     def payload(self):
