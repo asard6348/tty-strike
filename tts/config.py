@@ -23,7 +23,7 @@ DEFAULTS = {
     'version': 4,
     'player': {'name': 'Operative'},
     'graphics': {
-        'theme': 'ice', 'fps': 30, 'particles': 2, 'blood': 1, 'debris': 0, 'ground': 2, 'color': 0, 'charset': 0,
+        'theme': 'ice', 'fps': 30, 'particles': 2, 'blood': 1, 'debris': 0, 'ground': 1, 'color': 0, 'charset': 0,
         'lighting': False, 'parallax': True, 'shake': True, 'tracers': True, 'trails': True,
         'damage_numbers': True, 'hud_minimal': False, 'crosshair': True,
     },
