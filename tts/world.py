@@ -796,22 +796,23 @@ class World:
         self.disturb(o.physics.bounds())
         o.discard()
 
-    def disturb(self, box):
+    def disturb(self, box, structural=True):
         if box:
-            self.disturbed.append(box)
+            self.disturbed.append((box, structural))
 
     def apart(self, o):
         return not getattr(o, 'checked', False) and len(self.pieces(o.physics.getpixels())) > 1
 
     def wake_resting(self):
-        boxes, self.disturbed = self.disturbed, []
-        if not boxes:
+        entries, self.disturbed = self.disturbed, []
+        if not entries:
             return
+        boxes = [b for b, _ in entries]
         x0 = min(b[0] for b in boxes)
         x1 = max(b[1] for b in boxes)
         y0 = min(b[2] for b in boxes)
         y1 = max(b[3] for b in boxes)
-        self.support_q.extend(boxes)
+        self.support_q.extend(b for b, structural in entries if structural)
 
         def resting(o):
             ph = getattr(o, 'physics', None)
@@ -875,6 +876,13 @@ class World:
         objs = []
         for grow in range(3):
             objs = [o for o in self.objs_in(*R) if getattr(o, 'tk', None) == 'solid' and not o.physics.dynamic and o.mat != 'door']
+            found = set(objs)
+            for o in self.terrain:
+                if o.mat != 'strut' or o in found or getattr(o, 'physics', None) is None or o.physics.dynamic:
+                    continue
+                b = o.physics.bounds()
+                if b and not (b[1] < R[0] or b[0] > R[1] or b[3] < R[2] or b[2] > R[3]):
+                    objs.append(o)
             nr = list(R)
             for o in objs:
                 b = o.physics.bounds()
@@ -1015,7 +1023,7 @@ class World:
     def wake_prop(self, o):
         if not o.physics.dynamic:
             o.last_v = (0.0, 0.0)
-            self.disturb(o.physics.bounds())
+            self.disturb(o.physics.bounds(), False)
         o.physics.dynamic = True
         if getattr(o, 'pk', None) in SOFT_PROPS:
             o.physics.solid = True
@@ -1052,7 +1060,7 @@ class World:
     # ------------------------------------------------------------ PROP DAMAGE
     def damage_prop(self, o, dmg, x=None, y=None, cut=1.0):
         spec = PROPS.get(o.pk)
-        if spec is None or o.pk == 'exit':
+        if spec is None or o.pk == 'exit' or getattr(o, 'transform', None) is None:
             return
         o.hp -= dmg
         t = o.transform
@@ -1098,7 +1106,7 @@ class World:
         o.discard()
         if b is not None:
             self.wake_bodies(b[0] - 3, b[1] + 3, b[2] - 3, b[3] + 4)
-            self.disturb(b)
+            self.disturb(b, False)
         self.game.stats_destroyed()
         return cx, cy, col
 
@@ -1149,7 +1157,7 @@ class World:
                 continue
             p = o.physics
             self.impact(o, p)
-            if getattr(o, 'physics', None) is None:
+            if getattr(o, 'physics', None) is None or getattr(o, 'transform', None) is None:
                 gone.append(o)
                 continue
             self.steady(o, p)
