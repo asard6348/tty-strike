@@ -56,7 +56,7 @@ class MPHost:
         self.node.host(port, '', 'tcp')
         self.port = self.node.addresses['tcp'][1]
         self.sync = net.Sync(self.node)
-        self.sync.share(game.session, SYNC_NAME, filter=lambda o: not getattr(o, 'noshare', False))
+        self.sync.share(game.session, SYNC_NAME, filter=lambda o: not getattr(o, 'noshare', False), exclude=('joint',))
         self.remotes = {}
         self.node.on('@join', self.on_join)
         self.node.on('@leave', self.on_leave)
