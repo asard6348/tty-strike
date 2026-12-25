@@ -272,13 +272,8 @@ class MPHost:
             rem.edge.clear()
             rem.swap = None
             saved = game.msg_hint
-            game.pickups(f)
-            game.interact(f)
+            game.interact(f, game.pickups(f))
             rem.hint = game.msg_hint
-            if game.mode == 'play' and game.near_exit(f):
-                rem.hint = '[%s] EXTRACT' % cfg.label('use')
-                if f.intent['use'] and game.loading is None:
-                    game.run_loading('SECTOR %d' % (game.depth + 1), game.finish_level)
             game.msg_hint = saved
         for h in self.humans():
             at = getattr(h, 'respawn_at', None)

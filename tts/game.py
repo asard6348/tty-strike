@@ -64,7 +64,6 @@ class Game:
         self.score = 0
         self.run = dict(kills=0, shots=0, hits=0, limbs=0, time=0.0, parries=0, rescued=0)
         self.editor = None
-        self.exit_ready = False
         self.msg_hint = ''
         self.t_start = time.time()
         self.accum = 0.0
@@ -582,10 +581,6 @@ class Game:
                 self.player_input()
             else:
                 self.neutral(pl)
-            self.pickups(pl)
-            self.interact(pl)
-        else:
-            self.msg_hint = ''
         if self.mp is not None:
             self.mp.step()
         pm = {}
@@ -609,8 +604,10 @@ class Game:
         self.update_gibs()
         if self.tick % 10 == 0:
             self.drop_unsupported()
-        if self.mode == 'play' and pl and not pl.dead:
-            self.check_exit(pl)
+        if pl and not pl.dead and not (self.editor and self.editor.free_cam):
+            self.interact(pl, self.pickups(pl))
+        else:
+            self.msg_hint = ''
         self.finish_frame()
 
     def drawable(self):
@@ -726,9 +723,6 @@ class Game:
         self.msg_hint = ''
         if pl.ko_t > 0:
             return
-        lv = self.world.lever_near(cx, cy)
-        if lv is not None:
-            self.msg_hint = '[%s] %s door' % (cfg.label('use'), 'close' if lv['open'] else 'open')
         healed = pl.hp >= pl.hp_max - 1 and pl.bleed <= 0 and pl.blood >= 100
         it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick
                                      or self.world.walled_off(cx, cy, *o.transform.center()))
@@ -759,57 +753,70 @@ class Game:
             self.sfx.play('pickup', 0.7)
             self.log('Grenade', (170, 255, 140), 2)
         elif k == 'weapon' and not pl.armless:
-            w = WEAPONS[it.wid]
-            self.msg_hint = '[%s] take %s' % (cfg.label('use'), w['name'])
-            if pl.intent['use']:
-                same = pl.inv.get(w['slot'], {}).get('id') == it.wid
-                if w['kind'] == 'thrown':
-                    pl.pick_weapon(it.wid, it.ammo, silent=True)
-                elif same:
-                    pl.add_ammo()
-                    pl.inv[w['slot']]['ammo'] = w.get('mag', 0)
-                    pl.inv[w['slot']]['reserve'] += it.reserve or 0
-                else:
-                    old = pl.pick_weapon(it.wid, it.ammo, reserve=it.reserve)
-                    if old and old['id'] != 'fists':
-                        dropped = self.world.add_item('weapon', cx + pl.face * 3, cy + 2, wid=old['id'], ammo=old['ammo'], reserve=old.get('reserve'), vx=pl.face * 0.2, vy=0.25)
-                        dropped.until = self.tick + CLK.sec(1.5)
-                self.msg_hint = ''
-                self.take_item(it)
-                self.sfx.play('pickup_weapon', 0.8)
-                self.log('Took %s' % w['name'], (255, 240, 160), 2)
+            return it
 
-    def interact(self, pl):
+    def take_weapon(self, pl, it):
+        cx, cy = pl.center()
+        w = WEAPONS[it.wid]
+        same = pl.inv.get(w['slot'], {}).get('id') == it.wid
+        if w['kind'] == 'thrown':
+            pl.pick_weapon(it.wid, it.ammo, silent=True)
+        elif same:
+            pl.add_ammo()
+            pl.inv[w['slot']]['ammo'] = w.get('mag', 0)
+            pl.inv[w['slot']]['reserve'] += it.reserve or 0
+        else:
+            old = pl.pick_weapon(it.wid, it.ammo, reserve=it.reserve)
+            if old and old['id'] != 'fists':
+                dropped = self.world.add_item('weapon', cx + pl.face * 3, cy + 2, wid=old['id'], ammo=old['ammo'], reserve=old.get('reserve'), vx=pl.face * 0.2, vy=0.25)
+                dropped.until = self.tick + CLK.sec(1.5)
+        self.take_item(it)
+        self.sfx.play('pickup_weapon', 0.8)
+        self.log('Took %s' % w['name'], (255, 240, 160), 2)
+
+    def rescue(self, f):
+        fx_, fy_ = f.center()
+        f.rescued = True
+        f.team = 0
+        f.mode = 'follow'
+        self.stat('rescued')
+        self.run['rescued'] += 1
+        self.score += 300
+        self.sfx.play('rescue', 0.8)
+        self.log('%s rescued +300' % f.name, (150, 255, 200), 3)
+        self.world.spawn_loot('medkit', fx_, fy_ + 2)
+        if f.inv.get('side') is None:
+            f.pick_weapon('pistol', silent=True)
+
+    def use_action(self, pl, weapon):
+        if self.mode == 'play' and self.near_exit(pl):
+            return 'EXTRACT', lambda: self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
         if pl.ko_t > 0:
-            return
+            return None
         cx, cy = pl.center()
         lv = self.world.lever_near(cx, cy)
-        if not pl.intent['use']:
-            near = [f for f in self.fighters if not f.dead and f.team == 2 and not f.rescued
-                    and abs(f.center()[0] - cx) < 7 and abs(f.center()[1] - cy) < 6]
-            if near and lv is None:
-                self.msg_hint = '[%s] rescue %s' % (cfg.label('use'), near[0].name)
-            return
+        if lv is None:
+            for f in self.fighters:
+                if f.dead or f.team != 2 or f.rescued:
+                    continue
+                fx_, fy_ = f.center()
+                if abs(fx_ - cx) < 7 and abs(fy_ - cy) < 6:
+                    return 'rescue %s' % f.name, lambda: self.rescue(f)
+        if weapon is not None:
+            return 'take %s' % WEAPONS[weapon.wid]['name'], lambda: self.take_weapon(pl, weapon)
         if lv is not None:
-            self.world.toggle_door(lv)
+            return '%s door' % ('close' if lv['open'] else 'open'), lambda: self.world.toggle_door(lv)
+        return None
+
+    def interact(self, pl, weapon=None):
+        action = self.use_action(pl, weapon)
+        if action is None:
             return
-        for f in self.fighters:
-            if f.dead or f.team != 2 or f.rescued:
-                continue
-            fx_, fy_ = f.center()
-            if abs(fx_ - cx) < 7 and abs(fy_ - cy) < 6:
-                f.rescued = True
-                f.team = 0
-                f.mode = 'follow'
-                self.stat('rescued')
-                self.run['rescued'] += 1
-                self.score += 300
-                self.sfx.play('rescue', 0.8)
-                self.log('%s rescued +300' % f.name, (150, 255, 200), 3)
-                self.world.spawn_loot('medkit', fx_, fy_ + 2)
-                if f.inv.get('side') is None:
-                    f.pick_weapon('pistol', silent=True)
-                break
+        label, run = action
+        self.msg_hint = '[%s] %s' % (cfg.label('use'), label)
+        if pl.intent['use']:
+            self.msg_hint = ''
+            run()
 
     def is_human(self, f):
         return f is not None and (f is self.player or getattr(f, 'remote', None) is not None)
@@ -831,16 +838,6 @@ class Game:
                 if not h.dead:
                     return h
         return pl
-
-    def check_exit(self, pl):
-        cx, cy = pl.center()
-        near = self.near_exit(pl)
-        self.exit_ready = near
-        if near:
-            left = self.hostile_count()
-            self.msg_hint = '[%s] EXTRACT' % cfg.label('use')
-            if pl.intent['use']:
-                self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
 
     def finish_level(self):
         pl = self.cam_player()
