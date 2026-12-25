@@ -178,6 +178,6 @@ CREDITS = [
     ('Engine', 'TTY Engine by asard6348'),
     ('Language', 'Python (+ Rust)'),
     ('Sound', 'Synthesised live from sound.melody'),
-    ('Music', 'Your tracks from the music/ folder'),
+    ('Music', 'Menu:\nAlex McCulloch - Space Shooter\n\nGame:\nMatthew Pablo - Orbital Colossus\nMatthew Pablo - Thrust Sequence\nMatthew Pablo - n-Dimensions\n\nGameover:\nshiru8bit - V Ozhidanii Tepla\n\nSandbox:\nTrevor Lentz - Agent 6'),
     ('Thanks', 'for playing'),
 ]
