@@ -309,8 +309,9 @@ class Game:
                 self.stat('kills', 0)
         elif f.team == 2 and attacker is pl:
             self.stat('civ_killed')
-            self.score += f.score_value
-            self.log('Civilian killed %d' % f.score_value, (255, 100, 100), 3)
+            pts = f.score_value // max(1, cfg['gameplay']['neutrals'])
+            self.score += pts
+            self.log('Civilian killed %d' % pts, (255, 100, 100), 3)
         elif f.team == 0:
             self.log('%s is down' % f.name, (255, 140, 120), 3)
         cap = MAX_CORPSES[cfg['graphics']['debris']]
