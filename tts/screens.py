@@ -863,16 +863,15 @@ class Credits:
         W, Hh = self.scene.view.width, self.scene.view.height
         gap = 5 if Hh >= 36 else 3
         y = Hh
+        head = ft.S if max(ft.width(a.upper(), ft.S) for a, _ in CREDITS) <= W - 2 else ft.PLAIN
         for a, b in CREDITS:
-            for txt, col, font, after in ((a.upper(), th['accent'], ft.S, 1), (b, tint('text'), ft.M if Hh >= 50 else ft.S, 0)):
+            for txt, col, font, after in ((a.upper(), th['accent'], head, 1), (b, tint('text'), ft.PLAIN, 0)):
                 rows = txt.split('\n')
-                if max(ft.width(row, font) for row in rows) > W - 2:
-                    font = ft.S if max(ft.width(row, ft.S) for row in rows) <= W - 2 else ft.PLAIN
                 if font == ft.PLAIN:
                     rows = [part for row in rows for part in ft.wrap(row, W - 2, ft.PLAIN)]
                 for part in rows:
                     if part:
-                        o = self.ui.add(part, max(0, (W - ft.width(part, font)) // 2), y, fg=col, z=60, font=font, shadow=font not in (ft.S, ft.PLAIN))
+                        o = self.ui.add(part, max(0, (W - ft.width(part, font)) // 2), y, fg=col, z=60, font=font, shadow=False)
                         self.lines.append([o, float(y), ft.height(font), col, None])
                     y += ft.height(font)
                 y += after
