@@ -17,6 +17,17 @@ RANGES = {
 }
 
 
+SIGHT_K = 2.5
+LONG_SHOTS = ('bullet', 'plasma', 'rail', 'beam')
+
+
+def reach_of(f):
+    sight = f.spec.get('sight', 60)
+    if f.w['kind'] == 'gun' and f.w.get('proj') in LONG_SHOTS:
+        return sight * SIGHT_K
+    return sight
+
+
 def los(game, x0, y0, x1, y1):
     world = game.world
     pts = bresenham(x0, y0, x1, y1)
@@ -94,7 +105,8 @@ class Brain:
             ox, oy = o.center()
             dx, dy = ox - fx, (oy - fy) * 2
             d = math.hypot(dx, dy)
-            if d < bd and d < sight and abs(oy - fy) < 45:
+            held = o is self.target
+            if d < bd and d < (reach_of(f) if held else sight) and abs(oy - fy) < (45 * SIGHT_K if held else 45):
                 if los(game, fx, fy, ox, oy):
                     best, bd = o, d
         if best is not None:
@@ -541,7 +553,7 @@ class Brain:
                 self.fire_control(f, d, tgt)
             elif close:
                 it['kick'] = d < 6.5 and random.random() < 0.2
-            elif seen and vd < f.spec.get('sight', 60) + 10:
+            elif seen and vd < reach_of(f) + 10:
                 blocked = prop_between(game, cx, cy, tx, ty)
                 if 3 < d < 60 and 'throw' in f.inv and random.random() < (0.02 if blocked else 0.004):
                     it['grenade'] = True
