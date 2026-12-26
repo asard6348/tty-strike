@@ -6,7 +6,7 @@ from .config import cfg, THEMES
 from .data import MATERIALS, WEAPONS, LOOT_COMMON
 from .gen import H, Level, Grid, SCALE
 from . import term
-from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET, bresenham
+from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET, bresenham, world_only, screen_only
 
 # ---------------------------------------------------------------- CONSTANTS
 CW = 36
@@ -94,6 +94,7 @@ class World:
         self.level = None
         self.tick = 0
         self.back_dims = (0, 0)
+        self.fill = None
 
     # ------------------------------------------------------------ BUILD
     def clear(self):
@@ -289,6 +290,12 @@ class World:
     def apply_lighting(self):
         self.scene.ambient = 0.62 if cfg['graphics']['lighting'] else 1.0
         self.scene.bgcolor = self.theme['sky']
+        alive = getattr(self.fill, 'transform', None) is not None
+        if cfg['graphics']['lighting'] and not alive:
+            self.fill = self.scene.obj().create(' ', 0, 0, light={'radius': 10 ** 7, 'mix': 0, 'shadows': False, 'affect': screen_only})
+            self.fill.noshare = True
+        elif not cfg['graphics']['lighting'] and alive:
+            self.fill.discard()
 
     def build_backdrop(self):
         for o in self.back:
@@ -481,9 +488,9 @@ class World:
         o = self.scene.obj().create(px(scaled(spec['text'])), even(x), y, dynamic=dynamic, fg=col, z=3, friction=0.4, bounciness=0.1)
         o.tk, o.pk, o.hp, o.loot, o.mat = 'prop', kind, hp if hp is not None else spec['hp'] * SCALE, loot, spec['mat']
         if 'light' in spec and cfg['graphics']['lighting'] and kind != 'exit':
-            o.set('light', light={'color': spec['light'], 'radius': 13 * LIGHT, 'shadows': False, 'alpha': 0.8})
+            o.set('light', light={'color': spec['light'], 'radius': 13 * LIGHT, 'shadows': False, 'alpha': 0.8, 'affect': world_only})
         if kind == 'exit' and cfg['graphics']['lighting']:
-            o.set('light', light={'color': spec['light'], 'radius': 22 * LIGHT, 'shadows': False, 'alpha': 0.9})
+            o.set('light', light={'color': spec['light'], 'radius': 22 * LIGHT, 'shadows': False, 'alpha': 0.9, 'affect': world_only})
         if kind != 'exit':
             o.physics.solid = kind not in SOFT_PROPS or dynamic
         self.props.append(o)

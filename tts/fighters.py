@@ -10,7 +10,7 @@ except ImportError:
 from .config import cfg
 from .data import FIGHTERS, WEAPONS, LOOKS, BASE_PART_HP, PART_DMG_MULT, GUN_IDS
 from . import anim
-from .util import sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA
+from .util import sector_test, px, PX, iround, CLK, rnd, clamp, rgb, ansi_fg, RESET, arm_angle, unit, vdist, mix, GLASS_ALPHA, world_only
 
 # ---------------------------------------------------------------- BODY LAYOUT
 GROUPS = {'head': 'head', 'torso': 'torso', 'larm': 'arm', 'rarm': 'arm', 'lforearm': 'forearm', 'rforearm': 'forearm',
@@ -2387,7 +2387,7 @@ class Machine(Fighter):
             self.root = sc.obj().create(px('██\n██'), x, y, fg=self.spec['armor'], z=10, dynamic=True, gravity=(0, 0), drag=0.85,
                                         bounciness=0.3)
             if cfg['graphics']['lighting']:
-                self.root.set('light', light={'color': (255, 60, 80), 'radius': 8, 'shadows': False, 'alpha': 0.6})
+                self.root.set('light', light={'color': (255, 60, 80), 'radius': 8, 'shadows': False, 'alpha': 0.6, 'affect': world_only})
         else:
             self.root = sc.obj().create(px('██\n██'), x, y, fg=self.spec['armor'], z=10, dynamic=False)
         self.ph = {'body': 60.0 * self.spec['hp']}

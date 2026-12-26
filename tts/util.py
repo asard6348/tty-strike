@@ -183,6 +183,14 @@ def sector_test(ox, oy, mid, half, rin, rout):
     return test
 
 
+def world_only(o):
+    return not getattr(o, 'unlit', False)
+
+
+def screen_only(o):
+    return getattr(o, 'unlit', False)
+
+
 GLASS_ALPHA = 0.999
 
 

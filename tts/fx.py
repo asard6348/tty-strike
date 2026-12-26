@@ -3,7 +3,7 @@ import random
 
 from .config import cfg
 from . import figtext as ft
-from .util import CLK, rnd, rgb, mix, px, PX
+from .util import CLK, rnd, rgb, mix, px, PX, world_only
 from .gen import H
 
 # ---------------------------------------------------------------- PARTICLE KINDS
@@ -174,12 +174,13 @@ class Fx:
         if not cfg['graphics']['damage_numbers']:
             return
         o = self.scene.obj().create(ft.block(s, ft.COMPACT), x - ft.width(s, ft.COMPACT) // 2, y + 1, fg=color, z=60)
+        o.unlit = True
         self.texts.append([o, CLK.sec(life), y + 1])
 
     def flash(self, x, y, color=(255, 200, 120), radius=14, life=0.15):
         if not self.lighting or len(self.lights) > 6:
             return
-        o = self.scene.obj().create(px('█'), x, y, z=40, fg=color, light={'color': color, 'radius': radius, 'shadows': False, 'alpha': 1.0})
+        o = self.scene.obj().create(px('█'), x, y, z=40, fg=color, light={'color': color, 'radius': radius, 'shadows': False, 'alpha': 1.0, 'affect': world_only})
         self.lights.append([o, CLK.sec(life), CLK.sec(life)])
 
     def shake(self, amount):

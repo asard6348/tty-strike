@@ -77,7 +77,7 @@ class UI:
         if alpha is not None:
             kw['alpha'] = alpha
         o = self.scene.obj().create(text, 0, 0, **kw)
-        o.noshare = True
+        o.noshare = o.unlit = True
         if bg is not None:
             o.transform.bg = bg
         if bgalpha is not None:
@@ -86,7 +86,7 @@ class UI:
         o.font = font
         o.sh = self.scene.obj().create(' ' if ft.plain_only() else text, 0, 0, fg=shadow_color(), z=z - 1) if shadow else None
         if o.sh is not None:
-            o.sh.noshare = True
+            o.sh.noshare = o.sh.unlit = True
         self.objs.append(o)
         self.place(o)
         return o
