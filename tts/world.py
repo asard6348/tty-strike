@@ -331,11 +331,13 @@ class World:
                     rows.append(''.join(('█' if r >= top - h else ' ') for h in heights[:width]))
                 rows += ['█' * width] * max(60, sc.view.height * 2)
                 art, col, z = px('\n'.join(rows)), rgb(far, 0.55 + br * 0.45), -40 + int(f * 10)
+            if cfg['graphics']['lighting']:
+                col = mix(self.theme['sky'], col, 0.62)
             tile = width * PX
             for k in range(2):
                 o = self.scene.obj().create(art, 0, 0, fg=col, z=z, alpha=0.45) if kind == 'stars' else self.scene.obj().create(art, 0, 0, fg=col, z=z)
                 o.par = (f, 0 if kind == 'stars' else 1, tile, k)
-                o.noshare = True
+                o.noshare = o.unlit = True
                 self.back.append(o)
 
     def update_backdrop(self):
