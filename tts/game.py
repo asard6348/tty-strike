@@ -789,10 +789,10 @@ class Game:
             f.pick_weapon('pistol', silent=True)
 
     def use_action(self, pl, weapon):
-        if self.mode == 'play' and self.near_exit(pl):
-            return 'EXTRACT', lambda: self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
         if pl.ko_t > 0:
             return None
+        if self.mode == 'play' and self.near_exit(pl):
+            return 'EXTRACT', lambda: self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
         cx, cy = pl.center()
         lv = self.world.lever_near(cx, cy)
         if lv is None:
