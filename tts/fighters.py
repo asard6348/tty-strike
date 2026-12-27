@@ -242,6 +242,7 @@ class Fighter:
         self.atk_hit = None
         self.cool = 0
         self.reload_t = 0
+        self.atk_was = False
         self.parry_t = 0
         self.parry_cd = 0
         self.parry_flash = 0
@@ -1385,6 +1386,8 @@ class Fighter:
     def combat_tick(self, phi):
         it = self.intent
         game = self.game
+        pulled = it['atk_edge'] and not self.atk_was
+        self.atk_was = it['atk']
         if self.ledge is not None:
             return
         if self.scaling:
@@ -1439,7 +1442,7 @@ class Fighter:
             if it['atk_edge']:
                 self.throw_nade(phi)
             return
-        if wants and self.cool == 0 and self.reload_t == 0:
+        if wants and self.cool == 0 and (self.reload_t == 0 or (pulled and kind == 'gun' and self.inv[self.cur]['ammo'] > 0)):
             if kind == 'gun':
                 self.shoot(phi)
             else:
@@ -1563,6 +1566,7 @@ class Fighter:
             self.cool = CLK.sec(0.3)
             self.start_reload()
             return
+        self.reload_t = 0
         slot['ammo'] -= 1
         self.cool = max(1, CLK.sec(w['rate'] * (ENEMY_RATE if self.ai is not None and self.team == 1 else 1.0)))
         mx, my = self.muzzle
@@ -2156,9 +2160,9 @@ class Fighter:
         self.tilt = 0
         self.leave_ragdoll()
         self.rag_t = self.ko_t = 0
-        self.getup_total = max(2, CLK.sec(0.5))
+        self.getup_total = max(2, CLK.sec(0.25))
         self.getup_t = self.getup_total
-        self.stun(0.5)
+        self.stun(0.25)
 
     def track_fall(self):
         if self.ledge is not None:
