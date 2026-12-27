@@ -1,5 +1,7 @@
+from operator import attrgetter, itemgetter
 
 from ttyengine import net
+from ttyengine.components import physics
 
 from .config import cfg
 from .editor import Editor
@@ -14,6 +16,35 @@ HELD = ('mv', 'jump_held', 'down', 'atk', 'parry')
 SYNC_NAME = 'tts'
 DEFAULT_PORT = 7777
 RESPAWN_SECONDS = 6.0
+SEEN_PHYSICS = ('solid', 'phantom', 'hitbox')
+UNSEEN = ('joint', 'force', 'pen') + tuple('physics.' + n for n in physics._settings if n not in SEEN_PHYSICS)
+
+
+STORED = {'transform.htext': 'transform._htext', 'transform.rtext': 'transform._vbase', 'transform.aspect': 'transform._aspect'}
+COMPUTED = ('transform.sprite', 'transform.turns')
+
+
+class HostSync(net.Sync):
+    def _collect(self, entity, force):
+        if not force and not entity.vowners and entity.layer.kind == 'obj':
+            plan = entity.compiled()
+            batch = getattr(entity, 'batch', None)
+            if batch is None or batch[0] is not plan:
+                batch = entity.batch = (plan,) + self.batched(plan)
+            if batch[1] is not None:
+                try:
+                    if batch[1](entity.target) == batch[2](entity.last):
+                        return None
+                except (AttributeError, KeyError):
+                    pass
+        return super()._collect(entity, force)
+
+    @staticmethod
+    def batched(plan):
+        paths = ['%s.%s' % key for key, _, _, _ in plan]
+        if len(paths) < 2 or any(path in COMPUTED for path in paths):
+            return None, None
+        return attrgetter(*(STORED.get(path, path) for path in paths)), itemgetter(*(key for key, _, _, _ in plan))
 
 
 def split_address(text, default=DEFAULT_PORT):
@@ -55,8 +86,8 @@ class MPHost:
         self.node = net.Node(cfg['player']['name'], password=password or None)
         self.node.host(port, '', 'tcp')
         self.port = self.node.addresses['tcp'][1]
-        self.sync = net.Sync(self.node)
-        self.sync.share(game.session, SYNC_NAME, filter=lambda o: not getattr(o, 'noshare', False), exclude=('joint',))
+        self.sync = HostSync(self.node)
+        self.sync.share(game.session, SYNC_NAME, filter=lambda o: not getattr(o, 'noshare', False), exclude=UNSEEN)
         self.remotes = {}
         self.node.on('@join', self.on_join)
         self.node.on('@leave', self.on_leave)
@@ -337,7 +368,6 @@ class ClientView:
         self.ui = app.ui
         host, port = split_address(address)
         self.node = net.Node(cfg['player']['name'], password=password or None)
-        self.node.connect((host, port), 'tcp', timeout=6.0)
         self.sync = net.Sync(self.node)
         self.sync.share(self.session, SYNC_NAME, filter=lambda o: False)
         self.own = self.session.worlds[0]
@@ -362,6 +392,11 @@ class ClientView:
         self.cross = self.ui.add('\U0001f7a5', 0, 0, fg=(255, 255, 255), z=200)
         self.vitals = Hud(self.ui, self.scene)
         self.mouse_pos = (self.scene.view.width // 2, self.scene.view.height // 2)
+        try:
+            self.node.connect((host, port), 'tcp', timeout=6.0)
+        except Exception:
+            self.destroy()
+            raise
 
     def destroy(self):
         try:
@@ -611,6 +646,3 @@ class ClientView:
         else:
             self.ui.text(cr, '')
         self.ui.sync()
-
-    def final(self):
-        self.sync.push()

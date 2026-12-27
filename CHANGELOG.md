@@ -41,3 +41,5 @@
 - New sounds and reworked volume levels, with echo on explosions and heavy weapons.
 - Fixed: dynamic lighting no longer darkens or tints the HUD, menus and overlays; only the world is lit.
 - Faster scenes with dynamic lighting. Lamps and muzzle flashes no longer tint the distant background.
+- Multiplayer hosting runs faster: less is sent to players and unchanged objects are checked more quickly.
+- Joining a game no longer risks arriving in an empty or incomplete world.
