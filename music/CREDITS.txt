@@ -1,0 +1,37 @@
+Music bundled with TTY Strike. These tracks are not covered by the MPL 2.0 license of the code.
+
+menu_space_shooter.mp3
+  Title:   Space Shooter (Loop)
+  Author:  Alex McCulloch
+  License: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  Source:  https://opengameart.org/content/space-shooter-loop
+
+game_Orbital Colossus.mp3
+  Title:   Space Boss Battle Theme (Orbital Colossus)
+  Author:  Matthew Pablo, www.matthewpablo.com
+  License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+  Source:  https://opengameart.org/content/space-boss-battle-theme
+
+game_Thrust Sequence.mp3
+  Title:   Thrust Sequence
+  Author:  Matthew Pablo, www.matthewpablo.com
+  License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+  Source:  https://opengameart.org/content/thrust-sequence
+
+game_n-Dimensions (Main Theme - Retro Version).mp3
+  Title:   Space Dimensions (8bit/Retro Version)
+  Author:  Matthew Pablo, www.matthewpablo.com
+  License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+  Source:  https://opengameart.org/content/space-dimensions-8bitretro-version
+
+gameover_vozhidaniitepla.mp3
+  Title:   8-bit Chiptune - V Ozhidanii Tepla
+  Author:  shiru8bit
+  License: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+  Source:  https://opengameart.org/content/8-bit-chiptune-v-ozhidanii-tepla
+
+sandbox_Agent Six.mp3
+  Title:   Agent 6
+  Author:  Trevor Lentz
+  License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+  Source:  https://opengameart.org/content/agent-6

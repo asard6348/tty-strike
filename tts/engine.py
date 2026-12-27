@@ -4,7 +4,7 @@ import re
 import sys
 
 MIN_PYTHON = (3, 9)
-MIN_ENGINE = (0, 2, 4)
+MIN_ENGINE = (0, 3, 0)
 NEEDED = (
     ('ttyengine', 'Session'),
     ('ttyengine.camera', 'Camera'),

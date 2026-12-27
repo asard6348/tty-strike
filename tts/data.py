@@ -178,6 +178,6 @@ CREDITS = [
     ('Engine', 'TTY Engine by asard6348'),
     ('Language', 'Python (+ Rust)'),
     ('Sound', 'Synthesised live from sound.melody'),
-    ('Music', 'Menu:\nAlex McCulloch - Space Shooter\n\nGame:\nMatthew Pablo - Orbital Colossus\nMatthew Pablo - Thrust Sequence\nMatthew Pablo - n-Dimensions\n\nGameover:\nshiru8bit - V Ozhidanii Tepla\n\nSandbox:\nTrevor Lentz - Agent 6'),
+    ('Music', 'Menu:\nSpace Shooter (Loop)\nAlex McCulloch\n CC0 1.0\n\nGame:\nOrbital Colossus\n from Space Boss Battle Theme\nThrust Sequence\nn-Dimensions\nMusic by Matthew Pablo\n www.matthewpablo.com\n CC BY 3.0\n\nGameover:\nV Ozhidanii Tepla\nshiru8bit\n CC BY 3.0\n\nSandbox:\nAgent 6\nTrevor Lentz\n CC BY-SA 3.0\n\nLicenses:\n creativecommons.org/publicdomain/zero/1.0\n creativecommons.org/licenses/by/3.0\n creativecommons.org/licenses/by-sa/3.0\n Source links: music/CREDITS.txt'),
     ('Thanks', 'for playing'),
 ]

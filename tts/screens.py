@@ -862,7 +862,7 @@ class Credits:
         self.lines = []
         W, Hh = self.scene.view.width, self.scene.view.height
         (name, tagline), sections = CREDITS[0], CREDITS[1:]
-        tracks = [row for _, text in sections for row in text.split('\n') if row and not row.endswith(':')]
+        tracks = [row for _, text in sections for row in text.split('\n') if row and not row.endswith(':') and not row.startswith(' ')]
         big = Hh >= 36 and max(ft.width(row, ft.S) for row in tracks) <= W - 6
         body = ft.S if big else ft.PLAIN
         hero = ft.L if big and ft.width(name, ft.L) <= W - 6 else ft.S if ft.width(name, ft.S) <= W - 2 else ft.PLAIN
@@ -875,6 +875,8 @@ class Credits:
             for row in text.split('\n'):
                 if not row:
                     y += 1
+                elif row.startswith(' '):
+                    y = self.put(row.strip(), y, sub_col, ft.PLAIN) + air
                 elif row.endswith(':'):
                     y = self.put(row[:-1].upper(), y, sub_col, ft.PLAIN) + air
                 else:

@@ -1,10 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Fixed: dynamic lighting no longer darkens or tints the HUD, menus and overlays; only the world is lit.
-- Faster scenes with dynamic lighting. Lamps and muzzle flashes no longer tint the distant background.
-
 ## 0.1.0
 
 - Roguelite campaign across procedurally generated, fully destructible sectors in five biomes.
@@ -44,3 +39,5 @@
 - Hit and kill markers, a red flash at the screen edges when you are hurt, and a sector banner on arrival.
 - Menus got framed panels with a scanning accent line and a pulsing selection.
 - New sounds and reworked volume levels, with echo on explosions and heavy weapons.
+- Fixed: dynamic lighting no longer darkens or tints the HUD, menus and overlays; only the world is lit.
+- Faster scenes with dynamic lighting. Lamps and muzzle flashes no longer tint the distant background.

@@ -190,7 +190,12 @@ unable to stand. Stairs, rubble and slopes are walked smoothly, and you can pull
 ## Music
 
 Drop files into `music/` (see `music/README.txt`). The executables create this folder with the bundled tracks on
-first start; after that it is yours to edit, and deleting it restores the bundled tracks on the next start. Sound effects are synthesised at runtime from `sound.melody` layers. Each extraction starts a new track.
+first start (track licenses are in `music/CREDITS.txt`); after that it is yours to edit, and deleting it restores the bundled tracks on the next start. Sound effects are synthesised at runtime from `sound.melody` layers. Each extraction starts a new track.
+
+## License
+
+The code is licensed under the [Mozilla Public License 2.0](LICENSE). The bundled music is not covered by it: each
+track keeps its own license, listed in [music/CREDITS.txt](music/CREDITS.txt).
 
 ## Files
 
