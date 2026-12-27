@@ -116,6 +116,18 @@ You cannot shoot, kick or throw while moving on a ladder and the weapon is hidde
 Movement is forgiving: coyote time, a jump buffer and a step-down snap keep small steps from turning into falls.
 Fall damage only starts after the first landing, and enemies do not notice you until then.
 
+## HUD and feedback
+
+Two panels at the top show an animated health bar, reload progress, low-ammo and low-health warnings and a score that
+counts up. Hits and kills get markers, the screen edges flash red when you are hurt, each new sector opens with a banner
+and a hint shows how to rescue a civilian. The crosshair sits on the wall or enemy in the way of your aim.
+
+## Squad
+
+Your marine squad is brought back to full strength in each new sector, and every surviving marine comes with you.
+Rescued civilians come only if you do not leave them behind. Allies left far behind fight on their own and look for a
+way back instead of teleporting to you.
+
 ## Sandbox
 
 | Action | Key |
@@ -152,6 +164,10 @@ piece that is no longer connected to bedrock collapses as rigid debris and settl
 barrels, glass and fighters (cell by cell) are cut the same way. It is rigid-body chunk physics, not a per-pixel
 cellular simulation: Python cannot afford that at terminal frame rates.
 
+Anything left without support falls, whatever was holding it up, and structures that are already falling can still be
+broken. Hard impacts break crates and rubble according to their material and hurt fighters who are knocked out or
+unable to stand. Stairs, rubble and slopes are walked smoothly, and you can pull yourself up onto jagged ledges.
+
 ## Combat
 
 - Every fighter collides through one invisible hitbox of fixed size. Its visible parts are weightless ghosts glued to it,
@@ -174,7 +190,7 @@ cellular simulation: Python cannot afford that at terminal frame rates.
 ## Music
 
 Drop files into `music/` (see `music/README.txt`). The executables create this folder with the bundled tracks on
-first start; after that it is yours to edit, and deleting it restores the bundled tracks on the next start. Sound effects are synthesised at runtime from `sound.melody` layers.
+first start; after that it is yours to edit, and deleting it restores the bundled tracks on the next start. Sound effects are synthesised at runtime from `sound.melody` layers. Each extraction starts a new track.
 
 ## Files
 
