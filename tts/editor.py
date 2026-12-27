@@ -87,7 +87,6 @@ class Editor:
                 self.size = int(clamp(self.size + data, 1, 10))
             else:
                 self.idx += data
-            self.game.wheel_swap = False
 
     def update(self, actions=None, left=None, right=None):
         g = self.game

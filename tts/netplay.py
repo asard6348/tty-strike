@@ -242,7 +242,7 @@ class MPHost:
             if ed is not None:
                 if rem.ed_wheel:
                     if ed.tool == 'fight':
-                        rem.swap = 'next'
+                        rem.swap = 'prev' if rem.ed_wheel > 0 else 'next'
                     else:
                         ed.mouse(0, 0, 'wheel', rem.ed_wheel)
                     rem.ed_wheel = 0
@@ -504,8 +504,10 @@ class ClientView:
                 swap = i
         sandbox = self.hello.get('mode') == 'sandbox'
         wheel, self.wheel = self.wheel, 0
-        if self.edge('swap') or (wheel and not sandbox):
+        if self.edge('swap'):
             swap = 'next'
+        if wheel and not sandbox:
+            swap = 'prev' if wheel > 0 else 'next'
         t = self.target or (0.0, 0.0)
         up, dn, al, ar = (self.down('aim_' + n) for n in ('up', 'down', 'left', 'right'))
         if any(self.edge('aim_' + n) for n in ('up', 'down', 'left', 'right')):

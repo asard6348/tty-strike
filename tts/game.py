@@ -71,6 +71,7 @@ class Game:
         self.mouse_moved = False
         self.keyaim = KeyAim()
         self.free_cam = False
+        self.wheel_swap = None
         self.closed = False
         self.time_scale = 1.0
         self.fade = 0
@@ -417,7 +418,7 @@ class Game:
         if self.editor is not None:
             self.editor.mouse(x, y, ev, data)
         if ev == 'wheel' and self.player and not self.player.dead and not self.paused and (self.editor is None or self.editor.tool == 'fight'):
-            self.player.intent['swap'] = 'next'
+            self.wheel_swap = 'prev' if data > 0 else 'next'
 
     def player_input(self):
         pl = self.player
@@ -453,7 +454,7 @@ class Game:
         if self.edge('swap'):
             swap = 'next'
         if self.wheel_swap:
-            swap = 'next'
+            swap = self.wheel_swap
         it['swap'] = swap
         cx, cy = pl.center()
         up, dn, al, ar = (self.down('aim_' + n) for n in ('up', 'down', 'left', 'right'))
@@ -534,7 +535,6 @@ class Game:
             self.open_pause()
             self.finish_frame()
             return
-        self.wheel_swap = False
         if self.menu is not None:
             for k in app.pressed:
                 if self.closed or self.menu is None:
@@ -581,6 +581,7 @@ class Game:
                 self.player_input()
             else:
                 self.neutral(pl)
+        self.wheel_swap = None
         if self.mp is not None:
             self.mp.step()
         pm = {}

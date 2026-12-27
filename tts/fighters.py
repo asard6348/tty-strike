@@ -1629,10 +1629,10 @@ class Fighter:
 
     def swap(self, which):
         order = ['melee', 'side', 'main', 'throw']
-        if which == 'next':
+        if which in ('next', 'prev'):
             avail = [s for s in order[:3] if s in self.inv]
             i = avail.index(self.cur) if self.cur in avail else 0
-            which = avail[(i + 1) % len(avail)]
+            which = avail[(i + (1 if which == 'next' else -1)) % len(avail)]
         elif isinstance(which, int):
             which = order[which]
         if which in self.inv and which != self.cur and which != 'throw':
