@@ -325,19 +325,22 @@ class MPHost:
         game = self.game
         f = rem.fighter
         level = getattr(game, 'level', None)
-        data = dict(roster=game.roster_lines(), notices=game.notices(f), score=game.score, depth=game.depth, hint=rem.hint, kills=game.run['kills'], time=int(game.run['time']),
+        view = f
+        if f is not None and f.dead:
+            view = next((h for h in self.humans() if not h.dead), f)
+        data = dict(roster=game.roster_lines(), notices=game.notices(view), score=game.score, depth=game.depth, hint='' if f is not None and f.dead else rem.hint, kills=game.run['kills'], time=int(game.run['time']),
                     zone=level.name if level else '', combat=game.fighting(),
                     logs=[(l[0], list(l[1])) for l in game.logs[-6:]] if hasattr(game, 'logs') else [],
                     players=[(getattr(h, 'name', '?') if h is not game.player else cfg['player']['name'], int(max(0, h.hp)), bool(h.dead))
                              for h in self.humans()])
         if f is not None:
-            slot = f.inv.get(f.cur) or {}
-            w = f.w
-            data.update(hp=int(max(0, f.hp)), hpmax=int(f.hp_max), ar=int(getattr(f, 'armor', 0)), wp=w.get('name', ''),
+            slot = view.inv.get(view.cur) or {}
+            w = view.w
+            data.update(who=id(view), hp=int(max(0, view.hp)), hpmax=int(view.hp_max), ar=int(getattr(view, 'armor', 0)), wp=w.get('name', ''),
                         gun=w.get('kind') == 'gun', ammo=int(slot.get('ammo', 0)), res=int(slot.get('reserve', 0)),
-                        reload=int(max(0, f.reload_t)), dead=bool(f.dead), mag=int(w.get('mag', 0)),
-                        bleeding=bool(f.bleed > 0), blood=int(f.blood), armless=bool(f.armless), cur=f.cur or '',
-                        nades=int((f.inv.get('throw') or {}).get('ammo', 0)), slots=[k in f.inv for k in ('melee', 'side', 'main')], tool=rem.editor.status() if rem.editor is not None else '',
+                        reload=int(max(0, view.reload_t)), dead=bool(f.dead), mag=int(w.get('mag', 0)),
+                        bleeding=bool(view.bleed > 0), blood=int(view.blood), armless=bool(view.armless), cur=view.cur or '',
+                        nades=int((view.inv.get('throw') or {}).get('ammo', 0)), slots=[k in view.inv for k in ('melee', 'side', 'main')], tool=rem.editor.status() if rem.editor is not None else '',
                         wait=max(0, int((getattr(f, 'respawn_at', None) or 0) - game.tick) / max(1, CLK.sec(1))) if f.dead and game.over is None else 0)
         return data
 
@@ -617,7 +620,7 @@ class ClientView:
             sandbox = h.get('tool', '') if self.hello.get('mode') == 'sandbox' else None
             extra = [('%s  %s' % (name, 'DOWN' if dead else hp), (170, 190, 220)) for name, hp, dead in h.get('players', [])]
             self.vitals.update(dict(
-                hp=h['hp'], hpmax=h.get('hpmax', 100), ar=h.get('ar', 0), bleeding=h.get('bleeding'), blood=h.get('blood', 100),
+                who=h.get('who'), hp=h['hp'], hpmax=h.get('hpmax', 100), ar=h.get('ar', 0), bleeding=h.get('bleeding'), blood=h.get('blood', 100),
                 weapon=h.get('wp', ''), gun=h.get('gun'), mag=h.get('mag', 0), ammo=h.get('ammo', 0), reserve=h.get('res', 0),
                 reload=int(h.get('reload') or 0), armless=h.get('armless'), nades=h.get('nades', 0), slots=h.get('slots', [False] * 3),
                 cur=h.get('cur', ''), score=h.get('score', 0), kills=h.get('kills', 0), zone=h.get('zone', ''),

@@ -7,6 +7,7 @@
 - Going limp keeps your momentum instead of sometimes stopping you in mid-air.
 - Enemies notice every player who comes near, not only the host.
 - After a ledge climb, you jump again only if you are still holding jump.
+- In multiplayer, the HUD of a downed player shows the status of the teammate being watched.
 
 ## 0.1.1
 

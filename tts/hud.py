@@ -23,6 +23,7 @@ class Hud:
         self.height = 0
         self.t = 0.0
         self.hp = None
+        self.who = None
         self.hp_show = 0.0
         self.ghost = 0.0
         self.ghost_wait = 0.0
@@ -87,6 +88,10 @@ class Hud:
     def animate(self, s, dt):
         self.t += dt
         hp, top = max(0, s['hp']), max(1, s['hpmax'])
+        if s.get('who') != self.who:
+            self.who = s.get('who')
+            self.hp = self.weapon = None
+            self.flash = self.heal = self.shot = self.ghost_wait = 0.0
         if self.hp is None:
             self.hp_show = self.ghost = hp
         elif hp < self.hp:

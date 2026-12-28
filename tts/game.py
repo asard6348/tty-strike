@@ -1249,7 +1249,7 @@ class Game:
         extra = []
         if os.environ.get('TTS_DEBUG'):
             extra.append((self.debug_line(pl), DIM))
-        return dict(hp=int(max(0, pl.hp)), hpmax=int(pl.hp_max), ar=int(max(0, pl.armor)), bleeding=pl.bleed > 0, blood=int(pl.blood),
+        return dict(who=id(pl), hp=int(max(0, pl.hp)), hpmax=int(pl.hp_max), ar=int(max(0, pl.armor)), bleeding=pl.bleed > 0, blood=int(pl.blood),
                     weapon=w['name'], gun=w['kind'] == 'gun', mag=w.get('mag', 0), ammo=slot.get('ammo', 0), reserve=slot.get('reserve', 0),
                     reload=pl.reload_t, armless=pl.armless, nades=throw['ammo'] if throw else 0,
                     slots=[k in pl.inv for k in ('melee', 'side', 'main')], cur=pl.cur or '', score=self.score, kills=self.run['kills'],
@@ -1306,6 +1306,7 @@ class Game:
         W = sc.view.width
         if pl is None:
             return
+        view = self.cam_player()
         steps = 1 + self.hud_due
         self.hud_due = 0
         ft.configure(sc.view.height)
@@ -1317,7 +1318,7 @@ class Game:
             h[key].font = font
         fb = ft.height(body)
         fc = ft.height(compact)
-        top = self.vitals.update(self.hud_state(pl), steps)
+        top = self.vitals.update(self.hud_state(view), steps)
         hint = '' if self.over is not None else self.msg_hint
         hl, hw = self.fig_lines(hint, W - 4, body)
         h['hint'].sx = max(1, (W - hw) // 2)
@@ -1325,8 +1326,8 @@ class Game:
         ui.text(h['hint'], hl[0] if hl else '')
         ui.show(h['hint'], bool(hl))
         goal = ''
-        if self.mode == 'play' and not pl.dead and getattr(self.world, 'exit_x', None) is not None:
-            gdx = self.world.exit_x - pl.center()[0]
+        if self.mode == 'play' and not view.dead and getattr(self.world, 'exit_x', None) is not None:
+            gdx = self.world.exit_x - view.center()[0]
             if abs(gdx) > sc.view.width / 2 - 6:
                 step = int(self.tick / max(1, CLK.sec(0.25))) % 3
                 chevrons = ('>' * (step + 1)).ljust(3) if gdx > 0 else ('<' * (step + 1)).rjust(3)
@@ -1349,7 +1350,7 @@ class Game:
         self.logs = [lg for lg in self.logs if lg[2] > 0]
         if self.mode == 'play' and getattr(self, 'level', None):
             n = min(60, W - 2)
-            pos = int(clamp(pl.center()[0] / max(1, self.world.w), 0, 1) * (n - 1))
+            pos = int(clamp(view.center()[0] / max(1, self.world.w), 0, 1) * (n - 1))
             ex = int(clamp(self.world.exit_x / max(1, self.world.w), 0, 1) * (n - 1))
             row = ['\u00b7'] * n
             row[ex] = '\u2691'
@@ -1371,7 +1372,7 @@ class Game:
             ui.text(cr, '')
         self.draw_effects(cr, W, sc.view.height)
         self.roster.draw(self.roster_lines() if self.roster.open and self.menu is None else [], W, sc.view.height)
-        self.notes.draw(self.notices(self.player) if not self.roster.open and self.menu is None else [], W)
+        self.notes.draw(self.notices(view) if not self.roster.open and self.menu is None else [], W)
         ov = h['over']
         if self.over is not None and self.menu is None:
             msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'
