@@ -149,7 +149,7 @@ class Sfx:
         total = max(int((lay['at'] + sum(d for _, d in self._notes(lay)) * lay['beat']) * rate) for lay in layers) + 8
         out = array('i', bytes(4 * total))
         for lay in layers:
-            snd = self.mixer.melody(lay['notes'], lay['wave'], lay['vol'], lay['beat'], lay['atk'], lay['rel'])
+            snd = self.mixer.melody(lay['notes'], lay['wave'], lay['vol'], lay['beat'], lay['atk'], lay['rel'], progressive=False)
             data = snd.left
             n = len(data)
             off = int(lay['at'] * rate)

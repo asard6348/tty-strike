@@ -7,7 +7,7 @@ from .config import cfg
 from .editor import Editor
 from .ui import Menu, btn
 from .aim import KeyAim
-from .hud import Hud
+from .hud import Hud, Roster, Notices
 from .util import CLK, clamp, rgb
 
 EDITOR_ACTIONS = ('tool_next', 'tool_item', 'size_down', 'size_up', 'cleanup', 'god')
@@ -113,7 +113,9 @@ class MPHost:
         self.remotes[peer.id] = rem
         self.game.log('%s joined' % peer.name, (140, 255, 180), 4)
         self.hello(rem)
-        if self.game.level is not None and self.game.loading is None:
+        if self.game.over is not None:
+            rem.peer.send('over', str(self.game.over))
+        elif self.game.level is not None and self.game.loading is None:
             self.spawn(rem)
 
     def on_leave(self, peer):
@@ -121,6 +123,15 @@ class MPHost:
         if rem is not None:
             self.game.log('%s left' % peer.name, (255, 200, 120), 4)
             self.drop(rem)
+            self.check_wipe()
+
+    def check_wipe(self):
+        game = self.game
+        humans = self.humans()
+        if game.mode == 'sandbox' or game.over is not None or game.loading is not None or not humans or any(not h.dead for h in humans):
+            return
+        game.begin_over('team down')
+        self.over(game.over)
 
     def on_input(self, peer, data):
         rem = self.remotes.get(peer.id)
@@ -202,11 +213,8 @@ class MPHost:
     def spawn(self, rem):
         from .fighters import create_fighter
         game = self.game
-        a = self.anchor()
-        if a is not None:
-            x, y = a[0] + len(self.remotes) % 3 * 3 - 3, a[1] + 3
-        else:
-            x, y = game.level.start[0], -game.level.start[1] + 3
+        seat = list(self.remotes).index(rem.peer.id) % 4
+        x, y = game.level.start[0] + 5 + seat * 4, -game.level.start[1] + 3
         f = create_fighter(game, 'player', x, y, name=rem.peer.name)
         f.ai = None
         f.remote = rem
@@ -260,6 +268,8 @@ class MPHost:
 
     def step(self):
         game = self.game
+        if game.over is not None:
+            return
         for rem in list(self.remotes.values()):
             f = rem.fighter
             if f is None:
@@ -315,7 +325,7 @@ class MPHost:
         game = self.game
         f = rem.fighter
         level = getattr(game, 'level', None)
-        data = dict(score=game.score, depth=game.depth, hint=rem.hint, kills=game.run['kills'], time=int(game.run['time']),
+        data = dict(roster=game.roster_lines(), notices=game.notices(f), score=game.score, depth=game.depth, hint=rem.hint, kills=game.run['kills'], time=int(game.run['time']),
                     zone=level.name if level else '', combat=game.fighting(),
                     logs=[(l[0], list(l[1])) for l in game.logs[-6:]] if hasattr(game, 'logs') else [],
                     players=[(getattr(h, 'name', '?') if h is not game.player else cfg['player']['name'], int(max(0, h.hp)), bool(h.dead))
@@ -328,7 +338,7 @@ class MPHost:
                         reload=int(max(0, f.reload_t)), dead=bool(f.dead), mag=int(w.get('mag', 0)),
                         bleeding=bool(f.bleed > 0), blood=int(f.blood), armless=bool(f.armless), cur=f.cur or '',
                         nades=int((f.inv.get('throw') or {}).get('ammo', 0)), slots=[k in f.inv for k in ('melee', 'side', 'main')], tool=rem.editor.status() if rem.editor is not None else '',
-                        wait=max(0, int((getattr(f, 'respawn_at', None) or 0) - game.tick) / max(1, CLK.sec(1))) if f.dead else 0)
+                        wait=max(0, int((getattr(f, 'respawn_at', None) or 0) - game.tick) / max(1, CLK.sec(1))) if f.dead and game.over is None else 0)
         return data
 
     def push(self):
@@ -391,6 +401,8 @@ class ClientView:
         self.node.on('@leave', self.on_leave)
         self.cross = self.ui.add('\U0001f7a5', 0, 0, fg=(255, 255, 255), z=200)
         self.vitals = Hud(self.ui, self.scene)
+        self.roster = Roster(self.ui)
+        self.notes = Notices(self.ui)
         self.mouse_pos = (self.scene.view.width // 2, self.scene.view.height // 2)
         try:
             self.node.connect((host, port), 'tcp', timeout=6.0)
@@ -598,6 +610,9 @@ class ClientView:
     def draw_hud(self):
         h = self.hud
         W, H = self.scene.view.width, self.scene.view.height
+        self.roster.draw(h.get('roster', []) if self.roster.open and self.menu is None else [], W, H)
+        notices = ['the run has ended - waiting for the host'] if self.over else h.get('notices', [])
+        self.notes.draw(notices if not self.roster.open and self.menu is None else [], W)
         if h.get('hp') is not None:
             sandbox = h.get('tool', '') if self.hello.get('mode') == 'sandbox' else None
             extra = [('%s  %s' % (name, 'DOWN' if dead else hp), (170, 190, 220)) for name, hp, dead in h.get('players', [])]
@@ -619,7 +634,7 @@ class ClientView:
         if h.get('dead'):
             center = 'YOU ARE DOWN - respawn in %d' % h.get('wait', 0)
         if self.over:
-            center = 'GAME OVER'
+            center = ''
         self.text('center', center, max(0, (W - len(center)) // 2), H // 3, (255, 90, 90), 130)
 
     def update(self):
@@ -632,6 +647,8 @@ class ClientView:
         if self.menu is not None:
             self.menu.tick()
         if self.menu is None:
+            if self.edge('roster'):
+                self.roster.open = not self.roster.open
             self.read_input()
         self.camera()
         self.draw_hud()

@@ -10,7 +10,7 @@ from .data import FIGHTERS, WEAPONS, TIPS
 from . import figtext as ft
 from .fighters import create_fighter
 from .fx import Fx
-from .hud import Hud, DIM
+from .hud import Hud, DIM, Roster, Notices
 from .gen import generate, H, START_GAP, SCALE
 from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
@@ -24,6 +24,7 @@ from .world import World
 ACT_R = 120
 MAX_CORPSES = (4, 8, 14)
 DIFF_NAMES = ['Casual', 'Standard', 'Hard', 'Brutal']
+FAR_AWAY = 130
 
 
 class Game:
@@ -89,6 +90,8 @@ class Game:
         self.fx = Fx(self)
         self.combat = Combat(self)
         self.hud_built = False
+        self.roster = Roster(self.ui)
+        self.notes = Notices(self.ui)
         if self.opts.get('mp_host'):
             self.mp = MPHost(self, int(self.opts.get('mp_port') or 7777), self.opts.get('mp_password') or '')
         if data:
@@ -181,6 +184,8 @@ class Game:
         self.combat.projs, self.combat.nades, self.combat.beams = [], [], []
         self.world.clear()
         self.ui.clear()
+        self.roster.reset()
+        self.notes.reset()
         self.hud_built = False
         self.scene.camera.transform.x = self.scene.camera.transform.y = 0
 
@@ -281,6 +286,8 @@ class Game:
     def on_death(self, f, attacker, cause, headshot):
         pl = self.player
         if self.is_human(f):
+            if self.over is not None:
+                return
             if f is pl:
                 self.fx.shake(2.5)
             if self.mp is None:
@@ -558,6 +565,8 @@ class Game:
                 self.open_pause()
                 self.finish_frame()
                 return
+        if cfg.pressed(app.pressed, app.clicked, 'roster') and (self.editor is None or self.editor.tool == 'fight'):
+            self.roster.open = not self.roster.open
         if self.over is not None:
             self.update_over()
         self.tick += 1
@@ -832,6 +841,54 @@ class Game:
         cx, cy = f.center()
         return abs(cx - self.world.exit_x) < 9 * SCALE and abs(cy - self.world.exit_y) < 14 * SCALE
 
+    def condition(self, f, down):
+        if f.dead:
+            return down
+        if getattr(f, 'ko_t', 0) > 0:
+            return 'KNOCKED OUT'
+        if getattr(f, 'bleed', 0) > 0:
+            return 'BLEEDING'
+        if getattr(f, 'armless', False):
+            return 'NO ARMS'
+        return 'HURT' if f.hp < f.hp_max * 0.4 else 'FINE'
+
+    def roster_lines(self):
+        def row(name, f, down):
+            return '  %-18s HP %3d/%-3d  %s' % (name[:18], max(0, int(f.hp)), int(f.hp_max), self.condition(f, down))
+        humans = self.humans()
+        others = [f for f in self.fighters if not self.is_human(f) and f.team == 0]
+        groups = (('PLAYERS', [row(cfg['player']['name'] if h is self.player else h.name, h, 'DOWN') for h in humans]),
+                  ('ALLIES', [row(f.name, f, 'KIA') for f in others if not f.rescued]),
+                  ('RESCUED', [row(f.name, f, 'KIA') for f in others if f.rescued]))
+        lines = ['TEAM ROSTER  [%s] close' % cfg.label('roster')]
+        for title, rows in groups:
+            lines += ['', '%s (%d)' % (title, len(rows))] + (rows or ['  none'])
+        return lines
+
+    def notices(self, viewer):
+        if self.over is not None:
+            return ['the run has ended']
+        if viewer is None or viewer.dead:
+            return []
+        lines = []
+        x = viewer.center()[0]
+        for f in self.fighters:
+            human = self.is_human(f)
+            if f is viewer or f.team != 0 or (self.mode == 'sandbox' and not human):
+                continue
+            name = cfg['player']['name'] if f is self.player else f.name
+            if f.dead:
+                if human:
+                    lines.append('%s is down' % name)
+                continue
+            if f.hp < f.hp_max * 0.3 or (getattr(f, 'bleed', 0) > 0 and f.hp < f.hp_max * 0.6):
+                lines.append('%s is dying' % name)
+            away = f.center()[0] - x
+            if abs(away) > FAR_AWAY:
+                lines.append('%s is too far %s' % (name, '>>' if away > 0 else '<<'))
+        lines = list(dict.fromkeys(lines))
+        return lines if len(lines) < 5 else lines[:3] + ['and %d more warnings' % (len(lines) - 3)]
+
     def cam_player(self):
         pl = self.player
         if pl is not None and pl.dead and self.mp is not None:
@@ -1002,6 +1059,7 @@ class Game:
         items = [sep('Goal'), sep('Reach the flag, press %s' % k('use')),
                  sep('Move and jump'), sep('%s %s move   %s jump   %s crouch' % (k('left'), k('right'), k('jump'), k('crouch'))),
                  sep('Fight'), sep('%s fire   %s kick   %s parry' % (k('attack'), k('kick'), k('parry'))),
+                 sep('%s team roster' % k('roster')),
                  sep('%s reload   %s grenade   %s swap' % (k('reload'), k('grenade'), k('swap'))),
                  sep('Aim: mouse, or %s %s %s %s' % (k('aim_up'), k('aim_down'), k('aim_left'), k('aim_right'))),
                  sep('Survive'), sep('No limbs = bleeding out. Grab medkits.'),
@@ -1312,6 +1370,8 @@ class Game:
         else:
             ui.text(cr, '')
         self.draw_effects(cr, W, sc.view.height)
+        self.roster.draw(self.roster_lines() if self.roster.open and self.menu is None else [], W, sc.view.height)
+        self.notes.draw(self.notices(self.player) if not self.roster.open and self.menu is None else [], W)
         ov = h['over']
         if self.over is not None and self.menu is None:
             msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'

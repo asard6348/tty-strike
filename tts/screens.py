@@ -19,7 +19,7 @@ LABELS = ['Low', 'Medium', 'High']
 ACTION_NAMES = [('left', 'Move left'), ('right', 'Move right'), ('jump', 'Jump / climb up'), ('crouch', 'Crouch / slide / down'),
                 ('attack', 'Attack / fire'), ('kick', 'Kick'), ('parry', 'Parry / block'), ('reload', 'Reload'),
                 ('use', 'Use / pick up'), ('grenade', 'Throw grenade'), ('drop', 'Drop held item'), ('swap', 'Next weapon'),
-                ('ragdoll', 'Go limp (ragdoll)'), ('aim_up', 'Aim up'), ('aim_down', 'Aim down'),
+                ('ragdoll', 'Go limp (ragdoll)'), ('roster', 'Team roster'), ('aim_up', 'Aim up'), ('aim_down', 'Aim down'),
                 ('aim_left', 'Aim left'), ('aim_right', 'Aim right')]
 SANDBOX_NAMES = [('tool_fire', 'Tool fire'), ('tool_alt', 'Tool erase / alt'), ('tool_next', 'Next tool'),
                  ('tool_item', 'Next material / item'), ('size_down', 'Tool size down'), ('size_up', 'Tool size up'),

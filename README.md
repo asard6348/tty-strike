@@ -105,11 +105,12 @@ Every action has a primary and a secondary bind (Settings, Controls).
 | Drop held item | K (one grenade at a time; guns keep their ammo) |
 | Switch weapon | wheel, Q, 1 2 3 |
 | Go limp (ragdoll) | X |
+| Team roster: players, allies and rescued people with their health and condition | Tab |
 | Aim without a mouse (real TTY) | Up / Down turn the aim around a circle, Left / Right switch sides |
 | Pause (Resume, How to play, Settings, Save & quit) | Esc |
 
 Keys 1 2 3, Esc, Enter, Backspace and Delete are reserved. A key or mouse button can be bound to one action only,
-except that Attack and Tool fire, and Parry and Tool erase, may share a bind. In the controls list, Left / Right picks
+except that Attack and Tool fire, Parry and Tool erase, and Team roster and Palette may share a bind. In the controls list, Left / Right picks
 the column, Enter rebinds it and Delete clears it.
 
 You cannot shoot, kick or throw while moving on a ladder and the weapon is hidden; stop and hang still to fight.
@@ -120,7 +121,8 @@ Fall damage only starts after the first landing, and enemies do not notice you u
 
 Two panels at the top show an animated health bar, reload progress, low-ammo and low-health warnings and a score that
 counts up. Hits and kills get markers, the screen edges flash red when you are hurt, each new sector opens with a banner
-and a hint shows how to rescue a civilian. The crosshair sits on the wall or enemy in the way of your aim.
+and a hint shows how to rescue a civilian. Quiet warnings tell you when the run has ended, or when a teammate is down,
+dying or too far away. The crosshair sits on the wall or enemy in the way of your aim.
 
 ## Squad
 
@@ -137,7 +139,7 @@ way back instead of teleporting to you.
 | Next tool | B |
 | Next material or item | M |
 | Tool size | [ ] or - =, wheel |
-| Palette | Tab |
+| Palette (while a tool other than fight is selected; with fight, Tab shows the team roster) | Tab |
 | Free camera (moves with the movement keys) | V |
 | Slow motion, god mode, clean up corpses and debris | T, H, N |
 
@@ -149,13 +151,14 @@ other than fight is selected, binds shared with Tool fire or Tool erase drive th
 One player hosts: **Multiplayer > Host game** (port, optional password, the usual mission options). Everyone else uses
 **Join game** with `host` or `host:port`. The host runs the whole game; guests send their controls and see the world
 the host streams to them over the engine's `net` module (TCP, default port 7777). Everybody shares the sector, the score
-and the enemies. A downed player respawns next to a living teammate after a few seconds; when everyone is down the run
-ends. The pause menu does not stop the game for others, and neither does dying: the world keeps running behind the death screen. There are no saves in multiplayer.
+and the enemies. Guests join at the starter station. A downed player respawns after a few seconds, guests at the station
+and the host next to a living teammate. When everyone is down the run ends and nobody comes back until the host
+restarts it. The pause menu does not stop the game for others, and neither does dying: the world keeps running behind the death screen. There are no saves in multiplayer.
 
 The **Mode** row switches the hosted game between **Campaign** and **Sandbox**. In a multiplayer sandbox every player
 has their own tool set: **B** cycles tools, **M** the material or item, **[ ]** or the wheel the size, left and right
 click use the tool, **H** toggles god mode for yourself and **N** cleans up. The palette, free camera and slow motion
-(**Tab**, **V**, **T**) stay with the host. Downed players respawn after two seconds and the game never ends.
+(**Tab**, **V**, **T**) stay with the host. Downed players respawn after two seconds, guests at the station, and the game never ends.
 
 ## Destruction
 

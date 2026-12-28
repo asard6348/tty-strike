@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Multiplayer hosting runs faster: less is sent to players and unchanged objects are checked more quickly.
+- Joining a game no longer risks arriving in an empty or incomplete world.
+- Players who join a game appear and respawn at the starter station.
+- Once the whole team is down, nobody comes back until the host restarts the run.
+- Tab opens a team roster with players, allies and rescued people. In the sandbox the palette opens on Tab only while a tool is selected.
+- Quiet warnings on screen when the run has ended, or a teammate is down, dying or too far away.
+- Synthesized sounds such as the game over melody are no longer cut short.
+
 ## 0.1.0
 
 - Roguelite campaign across procedurally generated, fully destructible sectors in five biomes.
@@ -41,5 +51,3 @@
 - New sounds and reworked volume levels, with echo on explosions and heavy weapons.
 - Fixed: dynamic lighting no longer darkens or tints the HUD, menus and overlays; only the world is lit.
 - Faster scenes with dynamic lighting. Lamps and muzzle flashes no longer tint the distant background.
-- Multiplayer hosting runs faster: less is sent to players and unchanged objects are checked more quickly.
-- Joining a game no longer risks arriving in an empty or incomplete world.

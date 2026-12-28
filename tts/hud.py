@@ -271,3 +271,46 @@ class Hud:
             right('extra%d' % i, text, row, color)
             row += 1
         return row
+
+
+class Roster:
+    def __init__(self, ui):
+        self.ui = ui
+        self.rows = []
+        self.open = False
+
+    def draw(self, lines, width, height):
+        room = max(1, height - 6)
+        if len(lines) > room:
+            lines = lines[:room - 1] + ['+%d more' % (len(lines) - room + 1)]
+        wide = min(width - 2, max((len(line) for line in lines), default=0))
+        while len(self.rows) > len(lines):
+            self.ui.remove(self.rows.pop())
+        for i, line in enumerate(lines):
+            if i == len(self.rows):
+                self.rows.append(self.ui.add(' ', 0, 0, fg=(230, 240, 255), z=130, bg=panel_color()))
+            row = self.rows[i]
+            row.sx, row.sy = max(0, (width - wide - 2) // 2), 3 + i
+            self.ui.text(row, (' %s ' % line[:wide].ljust(wide)).replace(' ', '\u00a0'))
+
+    def reset(self):
+        self.rows = []
+
+
+class Notices:
+    def __init__(self, ui):
+        self.ui = ui
+        self.rows = []
+
+    def draw(self, lines, width):
+        while len(self.rows) > len(lines):
+            self.ui.remove(self.rows.pop())
+        for i, line in enumerate(lines):
+            if i == len(self.rows):
+                self.rows.append(self.ui.add(' ', 0, 0, fg=(165, 150, 125), z=120))
+            row = self.rows[i]
+            row.sx, row.sy = max(0, (width - len(line)) // 2), 6 + i
+            self.ui.text(row, line)
+
+    def reset(self):
+        self.rows = []

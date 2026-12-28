@@ -97,7 +97,7 @@ class Editor:
             actions = {a for a in SANDBOX_ACTIONS if g.edge(a, ok)}
             left, right = g.down('tool_fire', ok), g.down('tool_alt', ok)
             self.clicked, self.rclicked = 'tool_fire' in actions, 'tool_alt' in actions
-        if 'palette' in actions and not remote:
+        if 'palette' in actions and not remote and self.tool != 'fight':
             self.open_palette()
             return
         if 'tool_next' in actions:

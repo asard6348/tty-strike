@@ -17,7 +17,7 @@ SLOTS = 3
 RESERVED_KEYS = ('esc', 'enter', 'backspace', 'delete', '1', '2', '3')
 MOUSE_BUTTONS = {'lmb': 0, 'mmb': 1, 'rmb': 2}
 SANDBOX_ACTIONS = ('tool_fire', 'tool_alt', 'tool_next', 'tool_item', 'size_down', 'size_up', 'palette', 'camera', 'slowmo', 'god', 'cleanup')
-SHARED_BINDS = ({'attack', 'tool_fire'}, {'parry', 'tool_alt'})
+SHARED_BINDS = ({'attack', 'tool_fire'}, {'parry', 'tool_alt'}, {'roster', 'palette'})
 
 DEFAULTS = {
     'version': 4,
@@ -35,7 +35,7 @@ DEFAULTS = {
         'ragdoll': ['x', 'none'], 'aim_up': ['up', 'none'], 'aim_down': ['down', 'none'],
         'aim_left': ['left', 'none'], 'aim_right': ['right', 'none'],
         'tool_fire': ['f', 'lmb'], 'tool_alt': ['z', 'rmb'], 'tool_next': ['b', 'none'], 'tool_item': ['m', 'none'],
-        'size_down': ['[', '-'], 'size_up': [']', '='], 'palette': ['tab', 'none'], 'camera': ['v', 'none'],
+        'size_down': ['[', '-'], 'size_up': [']', '='], 'palette': ['tab', 'none'], 'roster': ['tab', 'none'], 'camera': ['v', 'none'],
         'slowmo': ['t', 'none'], 'god': ['h', 'none'], 'cleanup': ['n', 'none'],
     },
     'aim': {'aim': 2, 'cursor': 2},
