@@ -1,6 +1,6 @@
 [project]
 name = "tty-strike"
-version = "0.1.1"
+version = "0.1.2"
 description = "A roguelite terminal shooter with fully destructible, procedurally generated worlds"
 readme = "README.md"
 license = {text = "MPL-2.0"}

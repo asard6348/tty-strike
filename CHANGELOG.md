@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - Frag grenades, mines, rockets and launcher rounds are more detailed and easier to see, with blinking lights and trails.
 - Explosions have a fireball and embers.
