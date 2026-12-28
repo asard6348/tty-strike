@@ -323,8 +323,11 @@ class Fighter:
         lean = side if abs(vx) < 0.05 else (1 if vx > 0 else -1)
         pose['torso'] = lean * random.uniform(14, 28)
         sev = self.severed
+        moving = [(p.physics, p.physics.xvel, p.physics.yvel) for n, p in self.fig.parts.items() if n not in sev]
         self.fig.pose({k: v for k, v in pose.items() if k not in sev})
         self.snap_limbs()
+        for ph, pvx, pvy in moving:
+            ph.xvel, ph.yvel = pvx, pvy
 
     @stateless
     def ghost(self, partner):
@@ -809,6 +812,13 @@ class Fighter:
             return 0
         return abs(self.center()[0] - pl.center()[0]) - (self.game.scene.view.width * 0.5 + 12)
 
+    def crowd_gap(self):
+        xs = self.game.human_xs()
+        if not xs:
+            return 0
+        x = self.center()[0]
+        return min(abs(x - hx) for hx in xs) - (self.game.scene.view.width * 0.5 + 12)
+
     def snap_limbs(self):
         snap_fig(self.fig)
 
@@ -830,12 +840,12 @@ class Fighter:
             return
         game = self.game
         if self.sleeping:
-            if game.tick % 6 == 0 and (self.view_gap() < 0 or game.tick - self.last_hit_t < 30 or (self.ai and self.ai.target) or self.team == 1 and game.near_ally(self)):
+            if game.tick % 6 == 0 and (self.crowd_gap() < 0 or game.tick - self.last_hit_t < 30 or (self.ai and self.ai.target) or self.team == 1 and game.near_ally(self)):
                 self.sleeping = False
                 self.set_dynamic(True)
             return
         if self.ai is not None and game.tick % 20 == 0 and self.team != 0 and self.ai.target is None and self.grounded \
-                and self.rag_t == 0 and self.view_gap() > 16 and game.tick - self.last_hit_t > 90 and not self.fig.ragdolled \
+                and self.rag_t == 0 and self.crowd_gap() > 16 and game.tick - self.last_hit_t > 90 and not self.fig.ragdolled \
                 and not (self.team == 1 and game.near_ally(self)):
             self.sleeping = True
             self.set_dynamic(False)
@@ -1207,6 +1217,8 @@ class Fighter:
             bt = self.box.transform
             bt.x, bt.y = L['dx'], L['top'] + self.box_h
             self.ledge_release()
+            if it['jump_held'] and self.adv_moves():
+                self.jump_buf = CLK.sec(JUMP_BUFFER_S)
             return
         hy, ty = L['ye'] - 1, L['top'] + self.box_h
         a = anim.ease(p / 0.2)
@@ -1227,6 +1239,7 @@ class Fighter:
 
     def ledge_release(self):
         self.ledge = None
+        self.jump_buf = self.coyote = 0
         self.set_gravity_scale(1.0)
         self.set_vel(0.0, 0.0)
         self.cur_vx = 0.0

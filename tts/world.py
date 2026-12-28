@@ -43,6 +43,27 @@ ITEM_ART = {
     'armor': (((190, 235, 255), (130, 205, 255)), ((70, 140, 225), (95, 170, 240))),
     'grenade': (((175, 180, 195), (170, 255, 130)), ((80, 175, 75), (105, 205, 95))),
 }
+BOMB_INK = {
+    'w': (255, 255, 255), 's': (190, 198, 215), 'k': (38, 38, 48), 'y': (255, 225, 40),
+    'g': (110, 235, 70), 'd': (40, 130, 45), 'r': (255, 40, 40), 'o': (255, 150, 20), 'x': (115, 25, 30),
+}
+
+
+def bomb_sprite(rows):
+    out = []
+    for row in rows:
+        out.append(''.join(ansi_fg(BOMB_INK[c]) + '\u2588' if c in BOMB_INK else ' ' for c in row) + RESET)
+    return px('\n'.join(out))
+
+
+def grenade_sprite(light):
+    return bomb_sprite((' %sy' % light, 'gwd', 'kyk'))
+
+
+def mine_sprite(light):
+    return bomb_sprite((' %s ' % light, 'ykyk'))
+
+
 ITEM_COLORS = {'medkit': (255, 90, 120), 'ammo': (255, 225, 90), 'armor': (140, 210, 255), 'grenade': (160, 255, 120)}
 
 
@@ -487,7 +508,8 @@ class World:
     def add_prop(self, kind, x, y, hp=None, loot=None, dynamic=False):
         spec = PROPS[kind]
         col = spec['rgb'] if 'rgb' in spec else self.color(spec['color'])
-        o = self.scene.obj().create(px(scaled(spec['text'])), even(x), y, dynamic=dynamic, fg=col, z=3, friction=0.4, bounciness=0.1)
+        text = mine_sprite('r') if kind == 'mine' else px(scaled(spec['text']))
+        o = self.scene.obj().create(text, even(x), y, dynamic=dynamic, fg=col, z=3, friction=0.4, bounciness=0.1)
         o.tk, o.pk, o.hp, o.loot, o.mat = 'prop', kind, hp if hp is not None else spec['hp'] * SCALE, loot, spec['mat']
         if 'light' in spec and cfg['graphics']['lighting'] and kind != 'exit':
             o.set('light', light={'color': spec['light'], 'radius': 13 * LIGHT, 'shadows': False, 'alpha': 0.8, 'affect': world_only})

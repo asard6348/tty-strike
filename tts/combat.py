@@ -3,7 +3,8 @@ import random
 
 from .config import cfg
 from .data import WEAPONS, MATERIALS
-from .util import px, CLK, rnd, unit, vdist, clamp, ASPECT
+from .util import px, CLK, rnd, unit, vdist, clamp, disc, ASPECT
+from .world import bomb_sprite, grenade_sprite, mine_sprite
 
 BOOSTED_K = 6.0
 RANGE_K = 10.0
@@ -16,7 +17,7 @@ class Proj:
 
 
 class Grenade:
-    __slots__ = ('o', 'fuse', 'w', 'owner', 'mine', 'armed', 'blast', 'dmg')
+    __slots__ = ('o', 'fuse', 'w', 'owner', 'mine', 'armed', 'blast', 'dmg', 'art', 'look')
 
 
 class Beam:
@@ -81,7 +82,8 @@ class Combat:
                 p.ch = text
             else:
                 ch = self.glyph(p.vx, p.vy, proj)
-                p.o = self.scene.obj().create(ch, x, y, fg=col, z=35, alpha=0.7) if proj == 'flame' else self.scene.obj().create(ch, x, y, fg=col, z=35)
+                nx, ny = self.nose(p) if p.w['proj'] in ('rocket', 'grenade') else (x, y)
+                p.o = self.scene.obj().create(ch, x, y, fg=col, z=35, alpha=0.7) if proj == 'flame' else self.scene.obj().create(ch, nx, ny, fg=col, z=35)
                 p.ch = ch
             self.projs.append(p)
 
@@ -93,7 +95,18 @@ class Combat:
     @staticmethod
     def glyph(vx, vy, proj):
         # every projectile is a whole pixel (two cells wide); the shape comes from the shade, not a thin glyph
+        if proj == 'rocket':
+            return bomb_sprite(('oyswr' if vx >= 0 else 'rwsyo',))
+        if proj == 'grenade':
+            return bomb_sprite(('dgw' if vx >= 0 else 'wgd',))
         return px('█')
+
+    @staticmethod
+    def nose(p):
+        if p.w['proj'] in ('rocket', 'grenade'):
+            wide = 8 if p.w['proj'] == 'rocket' else 4
+            return p.x - (wide if p.vx >= 0 else 0), p.y
+        return p.x, p.y
 
     def fire_beam(self, owner, w, x, y, phi):
         dx, dy = unit(phi, 1.0)
@@ -165,6 +178,10 @@ class Combat:
         g.o.tk = 'nade'
         vx, vy = unit(phi, CLK.v(1.25 * power))
         g.o.physics.xvel, g.o.physics.yvel = vx * g.o.physics.mass, (vy + CLK.v(0.35)) * g.o.physics.mass
+        g.look = 'y' if g.mine else 'r'
+        g.art = self.scene.obj().create(mine_sprite(g.look) if g.mine else grenade_sprite(g.look), x, y, z=35)
+        g.art.unlit = True
+        self.place_art(g)
         self.nades.append(g)
         self.game.sfx.play('throw', 0.7, at=(x, y))
 
@@ -187,6 +204,9 @@ class Combat:
                 continue
             if proj == 'grenade':
                 p.vy -= CLK.grav(w['gravity'])
+                if p.age % 2 == 0:
+                    fx.sparks(p.x - p.vx, p.y - p.vy, (170, 255, 90), 1)
+                    fx.smoke(p.x - p.vx, p.y - p.vy, 1, (150, 170, 140))
             elif proj == 'rocket':
                 sp = math.hypot(p.vx, p.vy)
                 if sp < CLK.v(2.4):
@@ -280,7 +300,7 @@ class Combat:
                     p.ch = text
                 t.x, t.y = tx, ty
             else:
-                t.x, t.y = p.x, p.y
+                t.x, t.y = self.nose(p)
             alive.append(p)
         self.projs = alive
         self.update_nades()
@@ -323,12 +343,52 @@ class Combat:
             fx.sparks(p.x, p.y, (255, 230, 150), 3, -p.vx * 0.4, -p.vy * 0.4)
 
     # ------------------------------------------------------------ NADES
+    def place_art(self, g):
+        t = g.o.transform
+        g.art.transform.x, g.art.transform.y = t.x - 2, t.y + (1 if g.mine else 2)
+
+    def drop_nade(self, g):
+        g.art.discard()
+        if getattr(g.o, 'transform', None) is not None:
+            g.o.discard()
+
+    def light_nade(self, g, look):
+        if look != g.look:
+            g.look = look
+            g.art.transform.text = mine_sprite(look) if g.mine else grenade_sprite(look)
+
+    def animate_nade(self, g):
+        fx, t = self.game.fx, g.o.transform
+        x, y = t.x + 1, t.y
+        self.place_art(g)
+        if g.mine:
+            if g.armed > 0:
+                self.light_nade(g, 'y' if g.armed % 6 < 3 else 'k')
+                return
+            beat = self.game.tick % CLK.sec(0.8)
+            self.light_nade(g, 'r' if beat < CLK.sec(0.2) else 'x')
+            if beat == 0:
+                fx.flash(x, y + 1, (255, 40, 40), 7, 0.18)
+                fx.stamp([(int(x + dx), int(y + 1 + dy)) for dx, dy in disc(5) if dy >= 0], (255, 50, 50), 0.22, 0.3)
+            return
+        period = max(2, min(CLK.sec(0.4), g.fuse // 4))
+        lit = g.fuse % period * 2 < period
+        if lit and g.look != 'r':
+            fx.flash(x, y + 2, (255, 70, 40), 6, 0.1)
+        self.light_nade(g, 'r' if lit else 'w')
+        if g.fuse % 2 == 0:
+            fx.sparks(x + 1, y + 2, (255, 220, 90), 1)
+        if g.fuse % 4 == 0:
+            fx.smoke(x, y + 2, 1)
+
     def update_nades(self):
         keep = []
         for g in self.nades:
             if getattr(g.o, 'transform', None) is None:
+                g.art.discard()
                 continue
             t = g.o.transform
+            self.animate_nade(g)
             if g.mine:
                 if g.armed > 0:
                     g.armed -= 1
@@ -345,7 +405,7 @@ class Combat:
                                 break
                     if triggered:
                         self.explode(x, y, g.blast, g.dmg, 3.0, 1.0, g.owner)
-                        g.o.discard()
+                        self.drop_nade(g)
                         continue
                 if g.o.physics.dynamic:
                     if abs(g.o.physics.yvel) + abs(g.o.physics.xvel) < 0.01 and self.game.world.supported([g.o]):
@@ -357,7 +417,7 @@ class Combat:
             g.fuse -= 1
             if g.fuse <= 0:
                 self.explode(t.x, t.y, g.blast, g.dmg, 3.0, 1.0, g.owner)
-                g.o.discard()
+                self.drop_nade(g)
                 continue
             if g.fuse % 15 == 0:
                 self.game.sfx.play('beep', 0.2, at=(t.x, t.y))

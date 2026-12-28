@@ -138,6 +138,12 @@ class Fx:
         self.emit('smoke', x, y, 0, 0.25, (90, 90, 100), int(radius * 2.5), radius * 0.14, 1.0, life=(1.0, 2.6))
         self.emit('debris', x, y, 0, 0.7, (200, 180, 160), int(radius * 4), radius * 0.2, 1.6)
         self.emit('dust', x, y - 1, 0, 0.1, (170, 160, 160), int(radius * 2), radius * 0.25, 1.4)
+        self.emit('ember', x, y, 0, 0.5, (255, 150, 40), int(radius * 2), radius * 0.16, 1.2)
+        for scale, color, alpha, life in ((0.9, (255, 90, 20), 0.45, 0.3), (0.6, (255, 200, 40), 0.65, 0.22), (0.3, (255, 255, 230), 0.9, 0.14)):
+            r = radius * scale
+            cells = [(int(round(x)) + dx, int(round(y)) + dy) for dy in range(-int(r / 2) - 1, int(r / 2) + 2)
+                     for dx in range(-int(r) - 1, int(r) + 2) if math.hypot(dx, dy * 2) <= r]
+            self.stamp(cells, color, alpha, life, z=37)
         self.ring(x, y, radius * 1.9)
 
     def ring(self, x, y, radius):

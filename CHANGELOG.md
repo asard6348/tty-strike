@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Frag grenades, mines, rockets and launcher rounds are more detailed and easier to see, with blinking lights and trails.
+- Explosions have a fireball and embers.
+- Going limp keeps your momentum instead of sometimes stopping you in mid-air.
+- Enemies notice every player who comes near, not only the host.
+- After a ledge climb, you jump again only if you are still holding jump.
+
 ## 0.1.1
 
 - Multiplayer hosting runs faster: less is sent to players and unchanged objects are checked more quickly.

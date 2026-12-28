@@ -94,7 +94,7 @@ Every action has a primary and a secondary bind (Settings, Controls).
 | Move / jump / climb up (ladders are climbed fast) | A D / W or Space |
 | Leave a ladder | hold A or D while climbing, jump toward it holding a direction |
 | Crouch, slide (crouch while running), climb down | S |
-| Ledge climb | jump at an edge while holding A or D toward it; S lets go |
+| Ledge climb | jump at an edge while holding A or D toward it; S lets go; keep holding jump to jump again at the top |
 | Wall jump | press jump in the air while touching a wall |
 | Attack / fire (hold to throw rapid punches with fists) | F or LMB |
 | Kick (the leg winds back before it strikes, and the recovery is slow) | C or MMB |
@@ -104,7 +104,7 @@ Every action has a primary and a secondary bind (Settings, Controls).
 | Throw grenade | G |
 | Drop held item | K (one grenade at a time; guns keep their ammo) |
 | Switch weapon | wheel, Q, 1 2 3 |
-| Go limp (ragdoll) | X |
+| Go limp (ragdoll), keeping your momentum | X |
 | Team roster: players, allies and rescued people with their health and condition | Tab |
 | Aim without a mouse (real TTY) | Up / Down turn the aim around a circle, Left / Right switch sides |
 | Pause (Resume, How to play, Settings, Save & quit) | Esc |
@@ -178,6 +178,8 @@ unable to stand. Stairs, rubble and slopes are walked smoothly, and you can pull
   dismembered; bullets and melee still hit every individual part, and headshots deal more than double damage.
 - Bullets are fast and drawn as streaks, fast movement leaves translucent afterimages and melee weapons leave a swing
   trail (toggles: Bullet tracers, Motion trails). Punches and kicks use the whole body and a sector-shaped hitbox.
+- Explosives are easy to spot: a frag grenade's fuse light blinks faster as it burns down, a mine flashes amber while
+  arming and then pulses red, and rockets and launcher rounds leave trails.
 - Enemies fire in bursts with a persistent aim error, so they can be outplayed. Pausing with Esc freezes all physics
   in singleplayer; the death screen does not.
 
