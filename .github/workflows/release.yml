@@ -69,8 +69,6 @@ jobs:
             target: windows-x64
           - os: ubuntu-22.04
             target: linux-x64
-          - os: ubuntu-22.04-arm
-            target: linux-arm64
           - os: macos-latest
             target: macos-arm64
     env:
