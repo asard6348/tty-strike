@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Multiplayer hosting runs faster: less is sent to players and unchanged objects are checked more quickly.
 - Joining a game no longer risks arriving in an empty or incomplete world.
