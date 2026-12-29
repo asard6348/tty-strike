@@ -1,1 +1,1 @@
-ttyengine @ git+https://github.com/asard6348/tty-engine.git@0.3.1
+ttyengine>=0.3.1,<0.4
