@@ -31,6 +31,9 @@ STEP_DOWN = 3       # rows of drop that count as a step (no fall) when walking o
 ENEMY_DMG = 0.6       # hostile fighters deal this share of their weapons' damage to the player
 ENEMY_RATE = 1.5      # ... fire this much slower
 ENEMY_SPREAD = 1.9    # ... and spread their shots this much wider
+HEAD_HIT_CAP = 0.75
+CORPSE_JOINT = 0.5
+NECK_GUARD = 0.5
 COYOTE_S = 0.22     # seconds after leaving the ground in which a jump still works
 JUMP_BUFFER_S = 0.18  # seconds before landing in which a jump press is remembered
 AUTO_STOOP = 2
@@ -1691,6 +1694,8 @@ class Fighter:
             dmg *= (0.7, 1.0, 1.3, 1.7)[min(3, cfg['gameplay']['difficulty'])]
             if attacker is not None and attacker is not self and attacker.ai is not None and attacker.team == 1:
                 dmg *= ENEMY_DMG
+            if grp == 'head' and not self.dead and kind != 'blast' and attacker is not None and attacker is not self:
+                dmg = min(dmg, self.hp_max * HEAD_HIT_CAP)
         if self.armor > 0 and grp in ('torso', 'head') and kind != 'blast':
             ab = min(self.armor, dmg * 0.5)
             self.armor -= ab
@@ -1700,6 +1705,8 @@ class Fighter:
         dmg = max(0.0, dmg)
         if dmg <= 0:
             return 0
+        if self.dead and self.asleep_body:
+            self.wake_body()
         if not self.px_max:
             self.px_max = {n: len(q.physics.getpixels()) for n, q in self.fig.parts.items() if getattr(q, 'physics', None) is not None}
         self.ph[name] -= dmg
@@ -1707,6 +1714,8 @@ class Fighter:
             self.hp -= dmg * (0.65 if grp in ('arm', 'forearm', 'thigh', 'shin') else 1.0)
         self.last_attacker = attacker or self.last_attacker
         self.last_hit_t = game.tick
+        if grp == 'head' and kind != 'fall' and not self.dead:
+            self.impact_t = game.tick
         fx = game.fx
         col = self.spec['blood']
         part = self.fig.parts.get(name)
@@ -1732,28 +1741,50 @@ class Fighter:
                 m = part.physics.mass
                 part.physics.xvel += dx * force * CLK.v(0.2) * m
                 part.physics.yvel += dy * force * CLK.v(0.1) * m + CLK.v(0.02) * m
-            if cfg['gameplay']['dismember'] and (dmg >= 12 or kind in ('blast', 'blade')) and kind != 'beam':
-                r = clamp(dmg / 22.0, 1.0, 3.5) if kind != 'blast' else 1.5
+            if cfg['gameplay']['dismember'] and (dmg >= (4 if self.dead else 12) or kind in ('blast', 'blade')) and kind != 'beam':
+                r = clamp(dmg / (12.0 if self.dead else 22.0), 1.0, 3.5) if kind != 'blast' else 1.5
                 if kind == 'blade':
                     r = 1.6
-                if name == 'torso':
+                if not self.dead and grp in ('head', 'torso'):
+                    r = min(r, 1.0)
+                elif name == 'torso':
                     r = min(r, 1.6)
-                if len(part.physics.getpixels()) > (6 if kind != 'blast' else 14) and not (kind == 'blast' and name == 'head'):
+                if self.dead:
+                    keep = 4 if name == 'torso' else 0
+                else:
+                    keep = 14 if kind == 'blast' else 9 if name == 'torso' else 6
+                spared = not self.dead and (kind == 'blast' and name == 'head' or grp in ('head', 'torso') and self.near_neck(x, y, r))
+                if len(part.physics.getpixels()) > keep and not spared:
                     part.transform.cut(int(round(x)), int(round(y)), r)
                     self.fragment(part, dx, dy)
         if kind != 'blast' and self.rag_t == 0 and not self.dead and (dmg > 40 or force > 2.5 and dmg > 18):
             self.go_ragdoll(rnd(0.6, 1.3))
         if self.team != 0 and attacker is not None and attacker.team != self.team:
             game.alert(x, y, self.team, attacker)
-        if self.ph[name] <= 0 and name not in self.severed and cfg['gameplay']['dismember']:
+        if not self.dead and 'head' in self.fig._detached and 'head' not in self.severed:
+            self.sever('head', dx, dy, force)
+        limit = -self.ph_max[name] * CORPSE_JOINT if self.dead else 0
+        neck_holds = name == 'head' and not self.dead and self.hp > 0
+        if self.ph[name] <= limit and name not in self.severed and not neck_holds and cfg['gameplay']['dismember']:
             self.sever(name, dx, dy, force)
-        elif self.ph[name] <= 0 and grp in ('head', 'torso') and not self.dead:
+        elif self.ph[name] <= 0 and grp == 'torso' and not self.dead:
             self.die('destroyed', attacker)
         if not self.dead:
             self.wreck_check(name, attacker, dx, dy, force)
         if self.hp <= 0 and not self.dead:
             self.die('killed', attacker, headshot=(grp == 'head'))
         return dmg
+
+    def near_neck(self, x, y, r):
+        head = self.fig.parts.get('head')
+        joint = getattr(head, 'joint', None)
+        if joint is None:
+            return False
+        for edge in joint._edges.values():
+            if edge.follower is joint:
+                px, py = edge.pin()
+                return math.hypot((x - px) * head.transform.aspect, y - py) <= r + NECK_GUARD
+        return False
 
     def fragment(self, part, dx, dy):
         if part is None or getattr(part, 'transform', None) is None:
@@ -1802,10 +1833,10 @@ class Fighter:
             if n in self.severed or getattr(q, 'physics', None) is None:
                 continue
             left[n] = len(q.physics.getpixels())
-        for n, frac in (('head', 0.35), ('torso', 0.4)):
+        for n, frac in (('torso', 0.4),):
             m = self.px_max.get(n, 0)
             if m and n in left and left[n] <= m * frac:
-                self.die('destroyed', attacker, headshot=(n == 'head'))
+                self.die('destroyed', attacker)
                 return
         if sum(1 for n in ('larm', 'rarm', 'lthigh', 'rthigh') if n in self.severed) >= 3:
             self.die('destroyed', attacker)

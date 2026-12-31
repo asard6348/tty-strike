@@ -76,9 +76,10 @@ Settings > Controls has **Aim sensitivity** and **Cursor sensitivity** for keybo
   (pistols, SMGs, rifles, shotguns, sniper, plasma, railgun, arc caster, rocket and grenade launchers, flamethrower,
   minigun), plus grenades and mines. Loot comes in common, rare and epic tiers.
 - Each limb has its own hit points. Shot-off limbs and heads are real objects; losing a leg means bleeding out.
+  A living fighter's head comes off only with the killing blow or a broken neck.
   A fighter with no legs falls and can still punch and shoot but not kick. A fighter with no arms puts weapons away and
   can only kick. Knocked-out fighters (ragdolled by a blast or a hit) can do nothing until they recover. Corpses are
-  phantom: you walk through them, bullets still hit them and they pile up on each other.
+  phantom: you walk through them, bullets still hit them and tear them apart, and they pile up on each other.
 - Structures are meant to be passable. Towers have walk-through legs, an inner ladder and a solid sniper platform
   that can still be toppled. Bunkers have a roof ladder. The crashed ship has open ends, and its blast door is opened
   and closed with the levers on either side (**E**).
@@ -175,7 +176,8 @@ unable to stand. Stairs, rubble and slopes are walked smoothly, and you can pull
 
 - Every fighter collides through one invisible hitbox of fixed size. Its visible parts are weightless ghosts glued to it,
   so animations never change collision. Parts become real physical objects only when a fighter ragdolls, dies or is
-  dismembered; bullets and melee still hit every individual part, and headshots deal more than double damage.
+  dismembered; bullets and melee still hit every individual part, and headshots deal more than double damage,
+  though one hit to a player's head takes at most 75% of maximum health.
 - Bullets are fast and drawn as streaks, fast movement leaves translucent afterimages and melee weapons leave a swing
   trail (toggles: Bullet tracers, Motion trails). Punches and kicks use the whole body and a sector-shaped hitbox.
 - Explosives are easy to spot: a frag grenade's fuse light blinks faster as it burns down, a mine flashes amber while

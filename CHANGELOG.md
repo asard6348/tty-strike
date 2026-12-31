@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A living fighter's head no longer comes off just because the head took too much damage: it takes the killing blow or a broken neck.
+- One hit to a player's head takes at most 75% of their maximum health.
+- A surviving fighter is no longer finished off by the knockdown right after a headshot.
+- Necks of living fighters are harder to cut through, and their heads and chests lose less to each hit.
+- Corpses break apart much more easily, while severing their limbs and heads takes more damage.
+
 ## 0.1.2
 
 - Frag grenades, mines, rockets and launcher rounds are more detailed and easier to see, with blinking lights and trails.

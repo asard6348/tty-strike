@@ -499,8 +499,6 @@ class Combat:
         fx = self.game.fx
         mag = math.hypot(dx, dy) or 1.0
         ndx, ndy = dx / mag, dy / mag
-        if f.dead and kind not in ('blast',):
-            dmg *= 0.6
         dealt = f.hurt(name, dmg, attacker, kind, x, y, ndx, ndy, force)
         if dealt <= 0:
             return 0
