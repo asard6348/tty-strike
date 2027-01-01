@@ -11,10 +11,11 @@ from . import figtext as ft
 from .fighters import create_fighter
 from .fx import Fx
 from .hud import Hud, DIM, Roster, Notices
-from .gen import generate, H, START_GAP, SCALE
+from .gen import generate, scale_level, H, START_GAP, SCALE
 from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
 from .netplay import MPHost
+from .modes import MODES
 from . import term
 from .aim import KeyAim
 from .util import CLK, tune_gc, PX, clamp, rnd, rgb, mix, fmt_time, lerp
@@ -89,6 +90,8 @@ class Game:
         self.world = World(self)
         self.fx = Fx(self)
         self.combat = Combat(self)
+        rules = MODES.get(self.opts.get('rules'))
+        self.rules = rules(self) if rules else None
         self.hud_built = False
         self.roster = Roster(self.ui)
         self.notes = Notices(self.ui)
@@ -124,7 +127,12 @@ class Game:
     def new_level(self, depth, carry=None):
         self.depth = depth
         gp = cfg['gameplay']
-        if self.mode == 'sandbox':
+        if self.rules is not None:
+            self.rules = type(self.rules)(self)
+            lvl = self.rules.level()
+            if not self.rules.streaming:
+                lvl = scale_level(lvl, SCALE, random.Random(lvl.seed))
+        elif self.mode == 'sandbox':
             sb = cfg['sandbox']
             arena = None if sb['arena'] == 'random' else sb['arena']
             seed = sb['seed'] or str(random.randint(0, 10 ** 9))
@@ -142,6 +150,8 @@ class Game:
         self.world.build_level(lvl)
         self.level = lvl
         self.pending = []
+        if self.rules is not None:
+            self.rules.setup()
         for sp in lvl.spawns:
             self.pending.append(dict(sp, y=None))
         sx, sy = lvl.start
@@ -158,6 +168,10 @@ class Game:
         if self.mp is not None:
             self.mp.on_level()
         self.activate_pending(force=True)
+        if self.rules is not None:
+            for h in self.humans():
+                self.rules.on_spawn(h)
+            self.rules.ready = True
         tune_gc()
         self.calm = CLK.sec(2.0)
         self.part_map = {}
@@ -199,6 +213,8 @@ class Game:
             self.player_snap = None
         self.player = f
         self.fighters.append(f)
+        if self.rules is not None and self.rules.ready:
+            self.rules.on_spawn(f)
         return f
 
     def spawn(self, kind, x, y, team=None, mode=None, zone=None, name=None, loadout=None):
@@ -285,6 +301,8 @@ class Game:
 
     def on_death(self, f, attacker, cause, headshot):
         pl = self.player
+        if self.rules is not None and self.over is None and self.rules.on_death(f, attacker, cause):
+            return
         if self.is_human(f):
             if self.over is not None:
                 return
@@ -593,6 +611,10 @@ class Game:
         self.wheel_swap = None
         if self.mp is not None:
             self.mp.step()
+        rules = self.rules if self.over is None else None
+        if rules is not None:
+            rules.t += 1
+            rules.before_fighters()
         pm = {}
         for f in self.fighters:
             if f.dead and f.asleep_body and isinstance(f.parts, dict) and 'body' in f.parts:
@@ -607,9 +629,11 @@ class Game:
         self.combat.update()
         self.world.update()
         self.fx.update()
+        if rules is not None and self.over is None:
+            rules.update()
         if self.tick % 3 == 0:
             self.activate_pending()
-        if self.tick % 30 == 0:
+        if self.tick % 30 == 0 and (self.rules is None or self.rules.streaming):
             self.deactivate_far()
         self.update_gibs()
         if self.tick % 10 == 0:
@@ -634,7 +658,7 @@ class Game:
         """anything left hanging in the air starts falling again"""
         self.world.drop_unsupported()
         for f in self.fighters:
-            if f.dead and f.asleep_body and f.can_fall and not self.world.supported(f.body_objs()):
+            if f.dead and f.asleep_body and f.can_fall and not self.world.body_supported(f.body_objs()):
                 f.wake_body()
         for g in list(self.gibs_still):
             if getattr(g, 'physics', None) is not None and not self.world.supported([g]):
@@ -733,6 +757,8 @@ class Game:
         self.msg_hint = ''
         if pl.ko_t > 0:
             return
+        if self.rules is not None and not (self.rules.pickups and getattr(self.rules, 'pickup_ok', lambda f: True)(pl)):
+            return
         healed = pl.hp >= pl.hp_max - 1 and pl.bleed <= 0 and pl.blood >= 100
         it = self.world.nearest_item(cx, cy, 6.5, lambda o: (o.ik == 'medkit' and healed) or getattr(o, 'until', 0) > self.tick
                                      or self.world.walled_off(cx, cy, *o.transform.center()))
@@ -803,6 +829,10 @@ class Game:
             return None
         if self.mode == 'play' and self.near_exit(pl):
             return 'EXTRACT', lambda: self.run_loading('SECTOR %d' % (self.depth + 1), self.finish_level)
+        if self.rules is not None:
+            action = self.rules.use_action(pl)
+            if action is not None:
+                return action
         cx, cy = pl.center()
         lv = self.world.lever_near(cx, cy)
         if lv is None:
@@ -867,10 +897,11 @@ class Game:
 
     def notices(self, viewer):
         if self.over is not None:
-            return ['the run has ended']
+            return [str(self.over).upper()] if self.rules else ['the run has ended']
+        lines = self.rules.status(viewer) if self.rules and viewer is not None else []
         if viewer is None or viewer.dead:
-            return []
-        lines = []
+            return lines
+        status = len(lines)
         x = viewer.center()[0]
         for f in self.fighters:
             human = self.is_human(f)
@@ -887,7 +918,8 @@ class Game:
             if abs(away) > FAR_AWAY:
                 lines.append('%s is too far %s' % (name, '>>' if away > 0 else '<<'))
         lines = list(dict.fromkeys(lines))
-        return lines if len(lines) < 5 else lines[:3] + ['and %d more warnings' % (len(lines) - 3)]
+        keep = status + 4
+        return lines if len(lines) <= keep else lines[:keep - 1] + ['and %d more warnings' % (len(lines) - keep + 1)]
 
     def cam_player(self):
         pl = self.player
@@ -934,9 +966,11 @@ class Game:
         self.over = cause
         self.over_t = 0
         self.sync_physics()
-        self.sfx.play('game_over', 0.9)
+        won = self.rules is not None and self.rules.won
+        self.sfx.play('level_clear' if won else 'game_over', 0.9)
         self.music.play('gameover', 0.5)
-        cfg.stat('deaths')
+        if not won:
+            cfg.stat('deaths')
         cfg.stat('runs') if self.mode == 'play' else None
         st = cfg.data['stats']
         st['best_score'] = max(st.get('best_score', 0), self.score)
@@ -962,6 +996,12 @@ class Game:
         items = [sep('K.I.A.' if perma else 'DOWN'),
                  sep('Depth %d   Score %d' % (self.depth, self.score)),
                  sep('Kills %d   Time %s' % (self.run['kills'], fmt_time(self.run['time'])))]
+        if self.rules is not None:
+            items = [sep(self.rules.name), sep(str(self.over).upper()), sep('Time %s' % fmt_time(self.run['time']))]
+            if self.mp is None or self.rules is not None:
+                items.append(btn('Play again', self.restart))
+            items.append(btn('Main menu', self.app.go_menu))
+            return self.open_menu(items, 'Victory' if self.rules.won else 'Match over', 'over')
         if not perma and self.mp is None:
             items.append(btn('Respawn', self.respawn))
         if self.mode == 'play':
@@ -1056,7 +1096,7 @@ class Game:
 
     def open_help(self):
         k = cfg.label
-        items = [sep('Goal'), sep('Reach the flag, press %s' % k('use')),
+        items = [sep('Goal'), sep(self.rules.blurb if self.rules else 'Reach the flag, press %s' % k('use')),
                  sep('Move and jump'), sep('%s %s move   %s jump   %s crouch' % (k('left'), k('right'), k('jump'), k('crouch'))),
                  sep('Fight'), sep('%s fire   %s kick   %s parry' % (k('attack'), k('kick'), k('parry'))),
                  sep('%s team roster' % k('roster')),
@@ -1326,7 +1366,7 @@ class Game:
         ui.text(h['hint'], hl[0] if hl else '')
         ui.show(h['hint'], bool(hl))
         goal = ''
-        if self.mode == 'play' and not view.dead and getattr(self.world, 'exit_x', None) is not None:
+        if (self.mode == 'play' or self.rules and self.rules.goal_exit) and not view.dead and getattr(self.world, 'exit_x', None) is not None:
             gdx = self.world.exit_x - view.center()[0]
             if abs(gdx) > sc.view.width / 2 - 6:
                 step = int(self.tick / max(1, CLK.sec(0.25))) % 3
@@ -1375,7 +1415,7 @@ class Game:
         self.notes.draw(self.notices(view) if not self.roster.open and self.menu is None else [], W)
         ov = h['over']
         if self.over is not None and self.menu is None:
-            msg = 'K.I.A.' if self.mode == 'play' else 'DOWN'
+            msg = ('VICTORY' if self.rules.won else 'GAME OVER') if self.rules else 'K.I.A.' if self.mode == 'play' else 'DOWN'
             ov.sx, ov.sy = max(0, (W - ft.width(msg, title)) // 2), max(0, sc.view.height // 2 - ft.height(title) // 2)
             ui.text(ov, msg)
         else:

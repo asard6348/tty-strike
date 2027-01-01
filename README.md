@@ -228,3 +228,29 @@ tts/figtext.py    figlet text rendering
 tts/term.py       colour modes and character sets
 tts/util.py       clock, pixel helpers, colour and math utilities
 ```
+
+## Game modes
+
+Pick them from the **Mode** row in the Singleplayer and Multiplayer menus.
+
+Singleplayer:
+
+- **Wave Survival**: Hold the arena against endless, ever tougher waves
+- **Tower Escape**: Climb to the flag before demolition charges reach you
+- **Demolition Job**: Bring the marked tower down with limited explosives
+- **Daily Speedrun**: Same level for everyone today: reach the flag, fastest time wins
+- **Blade Duels**: One-on-one melee ladder: time your parries
+- **Boss Hunt**: Take apart bigger and bigger Wardens, limb by limb
+
+Multiplayer:
+
+- **Wave Survival** (co-op): Hold the arena against endless, ever tougher waves
+- **Cargo Escort** (co-op): Haul the cargo across. The carrier cannot fight
+- **Revive or Die** (co-op): Waves with no respawns: stand by fallen teammates to revive them
+- **Free-for-All Deathmatch** (versus): Everyone for themselves. First to 10 kills
+- **Team Deathmatch** (versus): Blue against Red. First team to 20 kills
+- **King of the Hill** (versus): Hold the centre platform. It can be shot out from under you
+- **Gun Game** (versus): Each kill swaps your weapon. Finish with fists to win
+- **One vs All** (versus): One juggernaut against everybody. Kill it to become it
+- **Zombie Infection** (versus): Survivors vs melee-only infected. Last 3 minutes to win
+- **Base Siege** (versus): Build a fort for 45 s, then destroy the enemy core

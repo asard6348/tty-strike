@@ -481,7 +481,7 @@ class Combat:
                 if d > radius * 1.5:
                     continue
                 k = max(0.0, 1.0 - d / (radius * 1.5)) ** 0.7
-                if f.team == (owner.team if owner else -1) and f.team == 0 and not cfg['gameplay']['friendly_fire'] and f is not owner:
+                if owner is not None and f is not owner and f.team == owner.team and (f.team >= 10 or f.team == 0 and not cfg['gameplay']['friendly_fire']):
                     continue
                 self.hit_part(owner, part, dmg * k, cx, cy, fdx, fdy, 'blast', force * (0.4 + fk), cut=(d < radius * 0.6))
                 hurt_any = True

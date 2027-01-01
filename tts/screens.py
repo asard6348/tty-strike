@@ -7,6 +7,7 @@ from .fighters import make_parts, snap_fig, CYCLES
 from ttyengine import __version__ as ENGINE_VERSION
 from . import figtext as ft
 from . import term
+from .modes import SOLO, MULTI, MODES
 from .term import COLOR_MODES, CHARSETS, CHARSET_ORDER, UNICODE
 from .ui import UI, Menu, tint, shadow_color, panel_color, PANEL_ALPHA, readable, btn, toggle, choice, sep, text_input, key_bind, slot_row
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp, CLK
@@ -509,8 +510,26 @@ class MainMenu:
             return 'Slot %d - sandbox, %s' % (i, m.get('level', ''))
         return 'Slot %d - depth %d, %s, %d pts, %s' % (i, m['depth'], m.get('level', ''), m.get('score', 0), fmt_time(m.get('time', 0)))
 
+    SOLO_KINDS = ['play', 'sandbox'] + [c.key for c in SOLO]
+
+    def record_text(self, key):
+        r = cfg.data['records']
+        if key == 'waves' and r['waves']:
+            return 'Best: wave %d' % r['waves']
+        if key == 'tower' and r['tower_time']:
+            return 'Best: %s' % fmt_time(r['tower_time'])
+        if key == 'demolition' and r['demolition']:
+            return 'Best: %d charges spared' % r['demolition']
+        if key == 'daily' and r['daily_time']:
+            return 'Best on %s: %s' % (r['daily_date'], fmt_time(r['daily_time']))
+        if key == 'duels' and r['duels']:
+            return 'Best: %d duels won' % r['duels']
+        if key == 'boss' and r['bosses']:
+            return 'Best: %d bosses' % r['bosses']
+        return 'No record yet'
+
     def switch_mode(self, i):
-        kind = 'sandbox' if i else 'play'
+        kind = self.SOLO_KINDS[i]
         if kind != self.panel_kind:
             self.panel_kind = kind
             self.mode = kind
@@ -544,13 +563,15 @@ class MainMenu:
         g = cfg['gameplay']
         sb = cfg['sandbox']
         mp = cfg['multiplayer']
-        items = [choice('Mode', lambda: mp['mode'], self.switch_multi_mode, ['Campaign', 'Sandbox'], 'Co-op run or a shared sandbox'),
+        names = ['Campaign', 'Sandbox'] + [c.name for c in MULTI]
+        hints = ['Co-op run through the sectors', 'Shared free play'] + [('Versus: ' if c.versus else 'Co-op: ') + c.blurb for c in MULTI]
+        items = [choice('Mode', lambda: mp['mode'], self.switch_multi_mode, names, hints[mode]),
                  sep('Host a game'),
                  text_input('Port', lambda: mp['port'], lambda v: mp.__setitem__('port', v), 5, 'TCP port to listen on'),
                  text_input('Password', lambda: mp['password'], lambda v: mp.__setitem__('password', v), 16, 'Blank for an open game')]
         if mode == 0:
             items += self.mission_options(g)
-        else:
+        elif mode == 1:
             items += [
                 choice('Arena', lambda: ['random', 'flat', 'void'].index(sb['arena']), lambda i: sb.__setitem__('arena', ['random', 'flat', 'void'][i]), ['Random world', 'Flat arena', 'Void']),
                 choice('World size', lambda: g['world_size'], lambda i: g.__setitem__('world_size', i), ['Small', 'Medium', 'Large']),
@@ -574,9 +595,15 @@ class MainMenu:
         mp = cfg['multiplayer']
         if kind == 'multi':
             return self.multi_items(mp['mode']), 'Multiplayer'
+        names = ['Campaign', 'Sandbox'] + [c.name for c in SOLO]
+        mode_row = lambda hint: choice('Mode', lambda: self.SOLO_KINDS.index(self.panel_kind), self.switch_mode, names, hint)
+        if kind in MODES:
+            items = [mode_row(MODES[kind].blurb), sep(self.record_text(kind)),
+                     btn('Start', lambda: self.app.start_mode(kind), MODES[kind].blurb), sep('Options'),
+                     choice('Difficulty', lambda: g['difficulty'], lambda i: g.__setitem__('difficulty', i), ['Casual', 'Standard', 'Hard', 'Brutal'], 'Enemy aim and the damage you take')]
+            return items + self.common_options(g) + [sep(), btn('Back', self.close_panel)], MODES[kind].name
         slot_kind = 'run' if kind == 'play' else 'sbx'
-        items = [choice('Mode', lambda: 1 if self.panel_kind == 'sandbox' else 0, self.switch_mode, ['Campaign', 'Sandbox'],
-                        '' if kind == 'play' else 'Free play: build, break and spawn anything'),
+        items = [mode_row('' if kind == 'play' else 'Free play: build, break and spawn anything'),
                  sep('Save slots' if kind == 'play' else 'Sandbox slots')]
         for i in range(1, SLOTS + 1):
             m = slot_meta(i, slot_kind)

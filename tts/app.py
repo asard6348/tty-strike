@@ -14,6 +14,7 @@ from .game import Game
 from .keys import Keyboard
 from . import term
 from .netplay import ClientView
+from .modes import MODES, MULTI
 from .screens import MainMenu, Settings, Credits
 from .sfx import Sfx, Music
 from .ui import UI
@@ -144,6 +145,22 @@ class App:
         self.reset_scene()
         self.screen = Loading(self, label, make)
 
+    def start_mode(self, key):
+        cfg.save()
+        self.music.stop(0.5)
+        self.sfx.play('ui_start', 0.9)
+
+        def make():
+            self.screen = None
+            self.reset_scene()
+            self.game = Game(self, 'match', dict(cfg['gameplay'], rules=key))
+            self.screen = self.game
+        if self.screen is not None and hasattr(self.screen, 'destroy'):
+            self.screen.destroy()
+        self.screen = None
+        self.reset_scene()
+        self.screen = Loading(self, MODES[key].name.upper(), make)
+
     def start_host(self):
         mp = cfg['multiplayer']
         try:
@@ -162,8 +179,12 @@ class App:
             self.reset_scene()
             opts = dict(cfg['gameplay'])
             opts.update(mp_host=True, mp_port=port, mp_password=mp['password'])
+            index = mp['mode']
+            kind = 'play' if index == 0 else 'sandbox' if index == 1 else 'match'
+            if index >= 2:
+                opts['rules'] = MULTI[min(index - 2, len(MULTI) - 1)].key
             try:
-                self.game = Game(self, 'sandbox' if mp['mode'] else 'play', opts, slot=None, data=None)
+                self.game = Game(self, kind, opts, slot=None, data=None)
             except Exception as e:
                 self.game = None
                 self.notice = 'Cannot host: %s' % str(e)[:70]
@@ -237,7 +258,7 @@ class App:
             self.swap(lambda: MainMenu(self))
             new = self.screen
             new.sel = sel
-            if mode in ('play', 'sandbox', 'multi') and pk in ('play', 'sandbox', 'multi'):
+            if mode != 'main' and pk:
                 new.open_panel(pk)
                 new.panel_x = new.panel_target
                 if new.panel is not None:

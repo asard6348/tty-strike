@@ -46,6 +46,7 @@ DEFAULTS = {
     },
     'sandbox': {'arena': 'random', 'god': False, 'seed': ''},
     'multiplayer': {'port': '7777', 'address': '127.0.0.1:7777', 'password': '', 'join_password': '', 'mode': 0},
+    'records': {'waves': 0, 'tower_time': 0, 'demolition': 0, 'daily_date': '', 'daily_time': 0, 'duels': 0, 'bosses': 0},
     'stats': {
         'kills': 0, 'deaths': 0, 'levels': 0, 'best_depth': 0, 'shots': 0,
         'hits': 0, 'headshots': 0, 'limbs': 0, 'destroyed': 0, 'rescued': 0,

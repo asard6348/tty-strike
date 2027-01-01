@@ -128,7 +128,7 @@ class MPHost:
     def check_wipe(self):
         game = self.game
         humans = self.humans()
-        if game.mode == 'sandbox' or game.over is not None or game.loading is not None or not humans or any(not h.dead for h in humans):
+        if game.rules is not None or game.mode == 'sandbox' or game.over is not None or game.loading is not None or not humans or any(not h.dead for h in humans):
             return
         game.begin_over('team down')
         self.over(game.over)
@@ -215,6 +215,8 @@ class MPHost:
         game = self.game
         seat = list(self.remotes).index(rem.peer.id) % 4
         x, y = game.level.start[0] + 5 + seat * 4, -game.level.start[1] + 3
+        if game.rules is not None:
+            x, y = game.rules.spawn_point(rem.peer.id)
         f = create_fighter(game, 'player', x, y, name=rem.peer.name)
         f.ai = None
         f.remote = rem
@@ -228,6 +230,8 @@ class MPHost:
             rem.snap = None
         game.fighters.append(f)
         rem.fighter = f
+        if game.rules is not None and game.rules.ready:
+            game.rules.on_spawn(f)
         return f
 
     def on_level(self):
@@ -251,6 +255,8 @@ class MPHost:
         a = self.anchor()
         if a is None:
             a = (game.level.start[0], -game.level.start[1] + 3)
+        if game.rules is not None:
+            a = game.rules.spawn_point(game.rules.pid(h))
         rem = getattr(h, 'remote', None)
         if h is game.player:
             if h in game.fighters:
@@ -614,7 +620,7 @@ class ClientView:
         h = self.hud
         W, H = self.scene.view.width, self.scene.view.height
         self.roster.draw(h.get('roster', []) if self.roster.open and self.menu is None else [], W, H)
-        notices = ['the run has ended - waiting for the host'] if self.over else h.get('notices', [])
+        notices = ['waiting for the host'] if self.over else h.get('notices', [])
         self.notes.draw(notices if not self.roster.open and self.menu is None else [], W)
         if h.get('hp') is not None:
             sandbox = h.get('tool', '') if self.hello.get('mode') == 'sandbox' else None
@@ -637,7 +643,7 @@ class ClientView:
         if h.get('dead'):
             center = 'YOU ARE DOWN - respawn in %d' % h.get('wait', 0)
         if self.over:
-            center = ''
+            center = '' if self.over == 'team down' else str(self.over).upper()
         self.text('center', center, max(0, (W - len(center)) // 2), H // 3, (255, 90, 90), 130)
 
     def update(self):

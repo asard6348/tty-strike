@@ -11,6 +11,7 @@ from .util import CLK, rnd, rgb, mix, ASPECT, px, PX, ansi_fg, RESET, bresenham,
 # ---------------------------------------------------------------- CONSTANTS
 CW = 36
 MAX_DEBRIS = (20, 45, 90)
+MAX_CULL_CELLS = 24
 SOFT_PROPS = ('lamp', 'antenna', 'sign')
 GHOST_RANGE = 40
 MAX_SPEED = 4.0
@@ -615,7 +616,8 @@ class World:
         self.pcells, self.pbounds = cells, bounds
 
     def loose_pile(self, o):
-        if getattr(o, 'tk', None) == 'gib':
+        tk = getattr(o, 'tk', None)
+        if tk == 'gib' or tk in ('item', 'prop') and getattr(o, 'stood', False):
             return [o]
         info = self.game.part_map.get(o)
         if info is not None and info[0].dead:
@@ -642,6 +644,23 @@ class World:
                     if pile is None or self.supported(pile, seen):
                         return True
         return False
+
+    @staticmethod
+    def clusters(objs):
+        groups = []
+        for o in objs:
+            cells = set(o.physics.getpixels())
+            reach = {(x + dx, y + dy) for x, y in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            members = [o]
+            for g in [g for g in groups if g[1] & reach]:
+                groups.remove(g)
+                members += g[0]
+                cells |= g[1]
+            groups.append((members, cells))
+        return [g[0] for g in groups]
+
+    def body_supported(self, objs):
+        return all(self.supported(group) for group in self.clusters(objs))
 
     def drop_unsupported(self):
         """wake sleeping props and items whose support has gone. Only those that have rested on something before:
@@ -1046,7 +1065,10 @@ class World:
         self.ghost_fighters(o)
         cap = MAX_DEBRIS[cfg['graphics']['debris']]
         while len(self.debris) > cap:
-            old = self.debris.pop(0)
+            old = next((d for d in self.debris if d is not o and (getattr(d, 'transform', None) is None or len(d.physics.getpixels()) <= MAX_CULL_CELLS)), None)
+            if old is None:
+                break
+            self.debris.remove(old)
             if getattr(old, 'transform', None) is not None:
                 t = old.transform
                 self.game.fx.dust(t.x, t.y, self.color(MATERIALS[old.mat]['color']), 3)
@@ -1216,6 +1238,7 @@ class World:
                 if n > 24 and self.supported([o]):   # never fall asleep in mid-air
                     p.dynamic = False
                     p.xvel = p.yvel = p.avel = 0
+                    o.stood = True
                     if getattr(o, 'pk', None) in SOFT_PROPS:
                         o.physics.solid = False
                     if getattr(o, 'tk', None) == 'debris':

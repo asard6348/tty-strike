@@ -1691,7 +1691,8 @@ class Fighter:
         if kind != 'blast':
             dmg *= PART_DMG_MULT[grp]
         if game.is_human(self):
-            dmg *= (0.7, 1.0, 1.3, 1.7)[min(3, cfg['gameplay']['difficulty'])]
+            if not (game.rules and game.rules.versus):
+                dmg *= (0.7, 1.0, 1.3, 1.7)[min(3, cfg['gameplay']['difficulty'])]
             if attacker is not None and attacker is not self and attacker.ai is not None and attacker.team == 1:
                 dmg *= ENEMY_DMG
             if grp == 'head' and not self.dead and kind != 'blast' and attacker is not None and attacker is not self:
@@ -2321,7 +2322,7 @@ class Fighter:
         if self.dead_t > CLK.sec(1.8) and self.dead_t % 8 == 0:
             p = self.main_phys()
             settled = p is None or ((abs(p.xvel) + abs(p.yvel)) / max(1.0, p.mass) < 0.06 and self.fig.grounded)
-            if (settled or self.dead_t > CLK.sec(5) or self.view_gap() > 30) and self.game.world.supported(self.body_objs()):
+            if (settled or self.dead_t > CLK.sec(5) or self.view_gap() > 30) and self.game.world.body_supported(self.body_objs()):
                 self.sleep_body()
 
     can_fall = True
@@ -2535,7 +2536,7 @@ class Machine(Fighter):
 
     def update_dead(self):
         self.dead_t += 1
-        if self.dead_t > CLK.sec(2.5) and not self.asleep_body and (not self.can_fall or self.game.world.supported(self.body_objs())):
+        if self.dead_t > CLK.sec(2.5) and not self.asleep_body and (not self.can_fall or self.game.world.body_supported(self.body_objs())):
             self.asleep_body = True
             if getattr(self.root, 'physics', None):
                 self.root.physics.dynamic = False
