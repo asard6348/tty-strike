@@ -46,6 +46,7 @@ class Rules:
     streaming = False
     pickups = True
     goal_exit = False
+    custom_loadout = True
     max_respawn = 3.0
 
     def __init__(self, game):
@@ -118,6 +119,8 @@ class Rules:
             g.mp.over(text)
 
     def record(self, key, value, better=max):
+        if self.game.run.get('cheated'):
+            return
         rec = cfg.data['records']
         old = rec.get(key) or 0
         rec[key] = value if not old else better(old, value)
@@ -179,6 +182,22 @@ class Waves(Rules):
         self.game.log('Wave %d' % self.wave, (255, 220, 100), 4)
         self.revive_all()
 
+    @staticmethod
+    def is_auto(f):
+        return bool(WEAPONS[f.inv[f.cur]['id']].get('auto'))
+
+    def auto_cap(self):
+        return (self.wave - 1) // 2 + len(self.humans()) - 1
+
+    def limit_auto(self, f):
+        if f.kind == 'warden' or not self.is_auto(f):
+            return
+        if sum(self.is_auto(o) for o in self.foes() if o is not f) >= self.auto_cap():
+            melee = f.inv.get('melee')
+            self.arm(f, 'shotgun' if f.kind == 'brute' else 'pistol')
+            if melee:
+                f.inv['melee'] = melee
+
     def revive_all(self):
         g = self.game
         if g.mp is not None:
@@ -197,7 +216,7 @@ class Waves(Rules):
         if self.queue:
             if self.t % self.secs(0.8) == 0 and len(self.foes()) < 8:
                 w = self.game.level.w // SCALE
-                self.foe(self.queue.pop(), self.rng.choice((14, w - 14)) + self.rng.randint(-4, 4))
+                self.limit_auto(self.foe(self.queue.pop(), self.rng.choice((14, w - 14)) + self.rng.randint(-4, 4)))
         elif self.wave and not self.foes() and self.pause <= 0:
             self.record('waves', self.wave)
             self.pause = self.secs(self.BREAK)
@@ -384,6 +403,7 @@ class TowerEscape(Rules):
 
 class Demolition(Rules):
     key, name, blurb = 'demolition', 'Demolition Job', 'Bring the marked tower down with limited explosives'
+    custom_loadout = False
 
     def level(self):
         lvl = arena(self.rng, w=190, name=self.name, platforms=False, cover=False)
@@ -435,6 +455,7 @@ class Demolition(Rules):
 
 class DailyRun(Rules):
     key, name, blurb = 'daily', 'Daily Speedrun', "Same level for everyone today: reach the flag, fastest time wins"
+    custom_loadout = False
     streaming = True
     goal_exit = True
 
@@ -465,6 +486,7 @@ class DailyRun(Rules):
 
 class BladeDuels(Rules):
     key, name, blurb = 'duels', 'Blade Duels', 'One-on-one melee ladder: time your parries'
+    custom_loadout = False
     pickups = False
     LADDER = [('trooper', 'knife'), ('trooper', 'baton'), ('cyborg', 'katana'), ('cyborg', 'axe'), ('brute', 'maul'), ('warden', 'maul')]
 
@@ -505,6 +527,7 @@ class BladeDuels(Rules):
 
 class BossHunt(Rules):
     key, name, blurb = 'boss', 'Boss Hunt', 'Take apart bigger and bigger Wardens, limb by limb'
+    custom_loadout = False
 
     def setup(self):
         self.n, self.bosses, self.pause = 0, [], self.secs(3)
@@ -540,6 +563,7 @@ class BossHunt(Rules):
 
 class Deathmatch(Rules):
     key, name, blurb = 'ffa', 'Free-for-All Deathmatch', 'Everyone for themselves. First to 10 kills'
+    custom_loadout = False
     versus = multi_only = True
     GOAL = 10
     LOOT = ('weapon', 'weapon', 'ammo', 'medkit', 'armor')

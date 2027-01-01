@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Choose your starting primary weapon, sidearm, melee weapon and grenades under Loadout in the menus.
+- Press Enter to chat, in singleplayer and multiplayer.
+- Cheat commands typed in the chat, such as `/god`, `/give` and `/spawn`. In multiplayer, guests need the host to allow them.
+- Runs where a cheat was used set no new records.
+- New singleplayer modes: Wave Survival, Tower Escape, Demolition Job, Daily Speedrun, Blade Duels and Boss Hunt.
+- New co-op modes: Wave Survival, Cargo Escort and Revive or Die.
+- New versus modes: Free-for-All Deathmatch, Team Deathmatch, King of the Hill, Gun Game, One vs All, Zombie Infection and Base Siege.
+- You now start with an SMG in the main slot, next to the pistol.
+- In Wave Survival, the number of regular enemies with automatic guns is limited and grows with the waves.
+- The singleplayer menu remembers the last selected mode.
+- Menu descriptions are tinted, and those too long for a panel scroll back and forth instead of being cut off.
+- Large pieces of falling structures no longer vanish when there is too much debris.
+- Corpse parts no longer stay frozen in mid-air.
 - A living fighter's head no longer comes off just because the head took too much damage: it takes the killing blow or a broken neck.
 - One hit to a player's head takes at most 75% of their maximum health.
 - A surviving fighter is no longer finished off by the knockdown right after a headshot.

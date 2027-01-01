@@ -8,6 +8,7 @@ from ttyengine import __version__ as ENGINE_VERSION
 from . import figtext as ft
 from . import term
 from .modes import SOLO, MULTI, MODES
+from .data import WEAPONS
 from .term import COLOR_MODES, CHARSETS, CHARSET_ORDER, UNICODE
 from .ui import UI, Menu, tint, shadow_color, panel_color, PANEL_ALPHA, readable, btn, toggle, choice, sep, text_input, key_bind, slot_row
 from .util import px, PX, iround, rgb, mix, ansi_fg, RESET, fmt_time, arm_angle, clamp, CLK
@@ -141,7 +142,7 @@ class MainMenu:
             self.bx.append(float(o.sx))
         self.cur_y = None
         self.foot_back = self.foot_rule = self.foot_scan = None
-        self.hint = ui.add('', 3, Hh - 5, fg=(255, 255, 255), z=50)
+        self.hint = ui.add('', 3, Hh - 5, fg=mix(self.theme['accent'], (255, 255, 255), 0.25), z=50)
         self.stats = ui.add('', 3, Hh - 4, fg=rgb(th['accent'], 0.95), z=50)
         self.keys = ui.add('', 3, Hh - 3, fg=tint('dim'), z=50)
         self.tip = ui.add('', 0, Hh - 2, fg=mix(th['alt'], (255, 255, 255), 0.35), z=50)
@@ -472,7 +473,8 @@ class MainMenu:
         name = self.BUTTONS[i][0]
         self.sfx.play('ui_select', 0.8)
         if name == 'SINGLEPLAYER':
-            self.open_panel('play')
+            last = cfg['singleplayer']['mode']
+            self.open_panel(last if last in self.SOLO_KINDS else 'play')
         elif name == 'MULTIPLAYER':
             self.open_panel('multi')
         elif name == 'SETTINGS':
@@ -530,6 +532,8 @@ class MainMenu:
 
     def switch_mode(self, i):
         kind = self.SOLO_KINDS[i]
+        cfg['singleplayer']['mode'] = kind
+        cfg.save()
         if kind != self.panel_kind:
             self.panel_kind = kind
             self.mode = kind
@@ -543,6 +547,17 @@ class MainMenu:
             toggle('Dismemberment', lambda: g['dismember'], lambda v: g.__setitem__('dismember', v)),
             toggle('Fall damage', lambda: g['fall_damage'], lambda v: g.__setitem__('fall_damage', v)),
         ]
+
+    def loadout_options(self):
+        lo = cfg['loadout']
+
+        def row(label, slot):
+            ids = ([] if slot == 'melee' else ['none']) + [k for k, w in WEAPONS.items() if w['slot'] == slot]
+            return choice(label, lambda: ids.index(lo[slot]) if lo[slot] in ids else 0, lambda i: lo.__setitem__(slot, ids[i]),
+                          [WEAPONS[k]['name'] if k in WEAPONS else 'None' for k in ids], 'Starting gear for new runs and respawns')
+        return [sep('Loadout'), row('Primary', 'main'), row('Sidearm', 'side'), row('Melee', 'melee'),
+                choice('Grenades', lambda: max(0, min(5, lo['grenades'])), lambda i: lo.__setitem__('grenades', i), ['0', '1', '2', '3', '4', '5'],
+                       'Frag grenades you start with')]
 
     def mission_options(self, g):
         return [
@@ -579,7 +594,7 @@ class MainMenu:
                 text_input('Seed', lambda: sb['seed'], lambda v: sb.__setitem__('seed', v), 14, 'Blank for random'),
                 toggle('God mode', lambda: sb['god'], lambda v: sb.__setitem__('god', v)),
             ]
-        items += self.common_options(g)
+        items += self.common_options(g) + self.loadout_options()
         items += [btn('Host game', self.app.start_host, 'Start a server and play'),
                   sep('Join a game'),
                   text_input('Address', lambda: mp['address'], lambda v: mp.__setitem__('address', v), 40, 'host or host:port'),
@@ -601,7 +616,8 @@ class MainMenu:
             items = [mode_row(MODES[kind].blurb), sep(self.record_text(kind)),
                      btn('Start', lambda: self.app.start_mode(kind), MODES[kind].blurb), sep('Options'),
                      choice('Difficulty', lambda: g['difficulty'], lambda i: g.__setitem__('difficulty', i), ['Casual', 'Standard', 'Hard', 'Brutal'], 'Enemy aim and the damage you take')]
-            return items + self.common_options(g) + [sep(), btn('Back', self.close_panel)], MODES[kind].name
+            items += self.common_options(g) + (self.loadout_options() if MODES[kind].custom_loadout else [])
+            return items + [sep(), btn('Back', self.close_panel)], MODES[kind].name
         slot_kind = 'run' if kind == 'play' else 'sbx'
         items = [mode_row('' if kind == 'play' else 'Free play: build, break and spawn anything'),
                  sep('Save slots' if kind == 'play' else 'Sandbox slots')]
@@ -627,7 +643,7 @@ class MainMenu:
                 text_input('Seed', lambda: sb['seed'], lambda v: sb.__setitem__('seed', v), 14, 'Blank for random'),
                 toggle('God mode', lambda: sb['god'], lambda v: sb.__setitem__('god', v)),
             ]
-        items += self.common_options(g) + [sep(), btn('Back', self.close_panel)]
+        items += self.common_options(g) + self.loadout_options() + [sep(), btn('Back', self.close_panel)]
         return items, 'Mission setup' if kind == 'play' else 'Sandbox setup'
 
     def build_panel(self, initial=False):

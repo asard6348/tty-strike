@@ -194,6 +194,9 @@ class Menu:
         self.cur = 0
         self.capture = None
         self.hint_o = None
+        self.hint_full = ''
+        self.hint_room = 0
+        self.hint_t = 0.0
         self.title_o = None
         self.cursor_o = None
         self.pos_o = None
@@ -352,7 +355,7 @@ class Menu:
         self.ticks = 0
         for i, it in enumerate(self.items):
             self.rows.append(ui.add('', 0, 0, z=self.z))
-        self.hint_o = ui.add('', 0, 0, fg=tint('text'), z=self.z)
+        self.hint_o = ui.add('', 0, 0, fg=mix(self.accent, (255, 255, 255), 0.25), z=self.z)
         self.top = min(self.top, max(0, self.nscroll - 1))
         self.ref_total = max([self.total] + [self.total_for(its) for its in self.uniform])
         self.x, self.y = self.home()
@@ -454,9 +457,24 @@ class Menu:
         run = max(1, self.width - 2 - max(2, (self.width - 2) // 6))
         self.scan_o.sx, self.scan_o.sy = x + 1 + (self.ticks * 2) % (run * 2) if self.ticks * 2 % (run * 2) < run else x + 1 + run * 2 - self.ticks * 2 % (run * 2), y
 
+    def show_hint(self):
+        over = len(self.hint_full) - self.hint_room
+        start = 0
+        if over > 0:
+            pause, step = 1.2, 0.15
+            travel = over * step
+            t = self.hint_t % (2 * (pause + travel))
+            if t > 2 * pause + travel:
+                start = over - int((t - 2 * pause - travel) / step)
+            elif t > pause:
+                start = min(over, int((t - pause) / step))
+        self.ui.text(self.hint_o, self.hint_full[start:start + self.hint_room])
+
     def tick(self):
         if not self.alive() or self.scan_o is None:
             return
+        self.hint_t += 1.0 / CLK.fps
+        self.show_hint()
         self.ticks += 30.0 / CLK.fps
         t = int(self.ticks)
         was, self.ticks = self.ticks, t
@@ -586,9 +604,10 @@ class Menu:
         hint = self.items[self.sel].get('hint', '') if self.items else ''
         room = self.inner - 2 * self.PAD + 4 - pw
         hint = hint.translate(ft._SUBS)
-        if len(hint) > room:
-            hint = hint[:max(0, room - 3)] + '...'
-        self.ui.text(self.hint_o, hint)
+        room = max(1, room)
+        if (hint, room) != (self.hint_full, self.hint_room):
+            self.hint_full, self.hint_room, self.hint_t = hint, room, 0.0
+        self.show_hint()
         room = self.inner - 2 * self.PAD + 6
         if self.capture is not None:
             opts = ['Press a key or mouse button     Del clears     Esc cancels', 'Press key or button', 'New key?']

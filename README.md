@@ -107,6 +107,7 @@ Every action has a primary and a secondary bind (Settings, Controls).
 | Switch weapon | wheel, Q, 1 2 3 |
 | Go limp (ragdoll), keeping your momentum | X |
 | Team roster: players, allies and rescued people with their health and condition | Tab |
+| Chat / type a command | Enter / `/` |
 | Aim without a mouse (real TTY) | Up / Down turn the aim around a circle, Left / Right switch sides |
 | Pause (Resume, How to play, Settings, Save & quit) | Esc |
 
@@ -117,6 +118,32 @@ the column, Enter rebinds it and Delete clears it.
 You cannot shoot, kick or throw while moving on a ladder and the weapon is hidden; stop and hang still to fight.
 Movement is forgiving: coyote time, a jump buffer and a step-down snap keep small steps from turning into falls.
 Fall damage only starts after the first landing, and enemies do not notice you until then.
+
+## Loadout
+
+The **Loadout** rows in the menus set your primary weapon, sidearm, melee weapon and grenades for new runs and respawns.
+A continued save keeps the gear it was saved with, and each player in multiplayer uses their own choice. Modes that hand
+out their own gear (the versus modes, Demolition Job, Blade Duels and Boss Hunt) and the Daily Speedrun ignore it.
+
+## Chat and cheats
+
+Press **Enter** to type a message, or **/** to type a command. Esc cancels. Singleplayer pauses while you type;
+multiplayer does not.
+
+| Command | Effect |
+|---|---|
+| `/help` | list the commands |
+| `/god` | toggle invulnerability |
+| `/heal` | restore health and blood, stop bleeding |
+| `/ammo` | refill ammunition and grenades |
+| `/give <weapon>` | take a weapon, such as `rocket`, `railgun` or `machine_pistol` |
+| `/spawn <kind> [count]` | spawn up to 10 fighters in front of you, such as `brute` or `civilian` |
+| `/killall` | kill every enemy |
+| `/tp <right> <up>` | move by that many cells (negative numbers go left or down) |
+| `/revive` | bring back everyone who is down (multiplayer) |
+| `/cheats on` or `off` | host only: allow guests to use commands |
+
+Commands used are announced to everyone. After one, the run sets no new records or best score until it is restarted.
 
 ## HUD and feedback
 

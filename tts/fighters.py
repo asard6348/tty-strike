@@ -574,6 +574,20 @@ class Fighter:
             self.inv['throw'] = dict(id='grenade', ammo=2, reserve=0)
         self.refresh_gun()
 
+    def set_loadout(self, chosen):
+        self.inv = {'melee': dict(id='fists', ammo=0, reserve=0)}
+        self.cur = 'melee'
+        for slot in ('melee', 'side', 'main'):
+            wid = chosen.get(slot)
+            if isinstance(wid, str) and wid in WEAPONS and WEAPONS[wid]['slot'] == slot:
+                self.pick_weapon(wid, silent=True)
+                if wid != 'fists' and (slot != 'melee' or self.cur == 'melee'):
+                    self.cur = slot
+        grenades = chosen.get('grenades')
+        if isinstance(grenades, int) and grenades > 0:
+            self.inv['throw'] = dict(id='grenade', ammo=min(5, grenades), reserve=0)
+        self.refresh_gun()
+
     def pick_weapon(self, wid, ammo=None, silent=False, reserve=None):
         w = WEAPONS[wid]
         slot = w['slot']

@@ -5,6 +5,7 @@ from ttyengine.components import physics
 
 from .config import cfg
 from .editor import Editor
+from . import chat
 from .ui import Menu, btn
 from .aim import KeyAim
 from .hud import Hud, Roster, Notices
@@ -73,6 +74,8 @@ class Remote:
         self.hint = ''
         self.tick = 0
         self.editor = None
+        self.loadout = None
+        self.chat_at = 0
         self.greeted = False
         self.ed_keys = set()
         self.ed_mouse = [False, False]
@@ -92,6 +95,7 @@ class MPHost:
         self.node.on('@join', self.on_join)
         self.node.on('@leave', self.on_leave)
         self.node.on('input', self.on_input)
+        self.node.on('chat', self.on_chat)
         game.app.sfx.tap = self.on_sfx
         self.ticks = 0
 
@@ -133,6 +137,13 @@ class MPHost:
         game.begin_over('team down')
         self.over(game.over)
 
+    def on_chat(self, peer, data):
+        rem = self.remotes.get(peer.id)
+        if rem is None or not isinstance(data, str) or self.game.tick < rem.chat_at:
+            return
+        rem.chat_at = self.game.tick + CLK.sec(0.3)
+        chat.submit(self.game, data, rem)
+
     def on_input(self, peer, data):
         rem = self.remotes.get(peer.id)
         if rem is None or not isinstance(data, dict):
@@ -140,6 +151,11 @@ class MPHost:
         if not rem.greeted:
             rem.greeted = True
             self.hello(rem)
+        gear = data.get('l')
+        if rem.loadout is None and isinstance(gear, dict):
+            rem.loadout = gear
+            if rem.fighter is not None and not rem.fighter.dead:
+                self.equip(rem)
         held = data.get('h')
         if isinstance(held, dict):
             rem.held = held
@@ -225,6 +241,8 @@ class MPHost:
             if rem.editor is None:
                 rem.editor = Editor(game)
                 rem.editor.owner = rem
+        rem.fighter = f
+        self.equip(rem)
         if rem.snap:
             f.apply_snapshot(rem.snap)
             rem.snap = None
@@ -233,6 +251,11 @@ class MPHost:
         if game.rules is not None and game.rules.ready:
             game.rules.on_spawn(f)
         return f
+
+    def equip(self, rem):
+        rules = self.game.rules
+        if rem.loadout is not None and (rules is None or rules.custom_loadout):
+            rem.fighter.set_loadout(rem.loadout)
 
     def on_level(self):
         for rem in self.remotes.values():
@@ -406,6 +429,10 @@ class ClientView:
         self.node.on('tick', self.on_tick)
         self.node.on('hello', self.on_hello)
         self.node.on('over', self.on_over)
+        self.node.on('reply', self.on_reply)
+        self.chat = chat.ChatBox()
+        self.typing = False
+        self.replies = []
         self.node.on('sfx', self.on_sfx)
         self.node.on('@leave', self.on_leave)
         self.cross = self.ui.add('\U0001f7a5', 0, 0, fg=(255, 255, 255), z=200)
@@ -472,6 +499,9 @@ class ClientView:
         self.over = data or 'over'
         self.app.music.play('gameover', 0.5)
 
+    def on_reply(self, peer, data):
+        self.replies = (self.replies + [[str(data)[:80], CLK.sec(8)]])[-4:]
+
     def on_sfx(self, peer, data):
         try:
             name, vol, at = data
@@ -507,7 +537,7 @@ class ClientView:
         if self.menu is not None:
             self.menu.key(k)
             return
-        if k == 'esc':
+        if k == 'esc' and not self.typing:
             self.open_menu()
 
     def open_menu(self):
@@ -580,10 +610,14 @@ class ClientView:
         else:
             aim = t
         self.aim = aim
-        msg = dict(h=held, e=edges, a=[aim[0], aim[1]], s=swap)
+        if self.typing:
+            held, edges, swap, wheel = {}, [], None, 0
+        msg = dict(h=held, e=edges, a=[aim[0], aim[1]], s=swap, l=cfg['loadout'])
         if sandbox:
             msg['d'] = dict(k=[a for a in EDITOR_ACTIONS if self.edge(a)], m=[self.down('tool_fire'), self.down('tool_alt')],
                             c=[self.edge('tool_fire'), self.edge('tool_alt')], w=wheel)
+            if self.typing:
+                msg['d'] = dict(k=[], m=[False, False], c=[False, False], w=0)
         self.node.send('input', msg)
 
     aim = None
@@ -633,7 +667,11 @@ class ClientView:
                 depth=h.get('depth', 1), time=h.get('time', 0), sandbox=sandbox, extra=extra))
         if not self.over and self.app.music.files.get('combat'):
             self.app.music.play('combat' if h.get('combat') else 'game')
-        logs = h.get('logs', [])
+        for line in self.replies:
+            line[1] -= 1
+        self.replies = [line for line in self.replies if line[1] > 0]
+        logs = h.get('logs', []) + [[line[0], (200, 200, 140)] for line in self.replies]
+        self.text('chat', self.chat.line(W - 4), 2, H - 2, (255, 255, 255), 130)
         for i in range(6):
             line = logs[-1 - i] if i < len(logs) else None
             self.text('log%d' % i, line[0] if line else '', 2, H - 4 - i, tuple(line[1]) if line else (200, 200, 200))
@@ -656,6 +694,13 @@ class ClientView:
         if self.menu is not None:
             self.menu.tick()
         if self.menu is None:
+            was = self.chat.active
+            sent = self.chat.feed(self.app.events)
+            if sent:
+                self.node.send('chat', sent)
+            self.typing = was or self.chat.active
+            if self.typing:
+                self.app.pressed, self.app.clicked = set(), {}
             if self.edge('roster'):
                 self.roster.open = not self.roster.open
             self.read_input()

@@ -77,7 +77,7 @@ PART_DMG_MULT = {'head': 2.2, 'torso': 1.0, 'arm': 0.75, 'forearm': 0.75, 'thigh
 
 FIGHTERS = {
     'player': dict(look='player', name='Operative', team=0, hp=1.0, speed=1.0, size='normal', armor=(70, 190, 230), skin=(255, 214, 170),
-                   visor=(0, 255, 255), blood=(200, 20, 30), weapons=['pistol'], melee='fists', ai='player', score=0),
+                   visor=(0, 255, 255), blood=(200, 20, 30), weapons=['pistol', 'smg'], melee='fists', ai='player', score=0),
     'marine': dict(look='marine', name='Marine', team=0, hp=1.1, speed=0.95, size='normal', armor=(70, 200, 110), skin=(240, 200, 160),
                    visor=(120, 255, 160), blood=(200, 20, 30), weapons=['rifle', 'pistol'], melee='knife', ai='ally',
                    aim=0.8, score=0),

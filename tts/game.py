@@ -16,6 +16,7 @@ from .screens import SettingsPanel
 from .ui import UI, Menu, btn, sep
 from .netplay import MPHost
 from .modes import MODES
+from . import chat
 from . import term
 from .aim import KeyAim
 from .util import CLK, tune_gc, PX, clamp, rnd, rgb, mix, fmt_time, lerp
@@ -54,6 +55,9 @@ class Game:
         self.mp = None
         self.allies_carry = []
         self.logs = []
+        self.chat = chat.ChatBox()
+        self.chat_o = None
+        self.guest_cheats = False
         self.hud_due = 0
         self.menu = None
         self.menu_kind = None
@@ -120,7 +124,7 @@ class Game:
 
     def log(self, text, color=(220, 230, 250), ttl=4.0):
         self.logs.append([text, color, CLK.sec(ttl)])
-        if len(self.logs) > 4:
+        if len(self.logs) > 6:
             self.logs.pop(0)
 
     # ------------------------------------------------------------ LEVEL
@@ -208,6 +212,8 @@ class Game:
         f = create_fighter(self, 'player', x, y, name=name)
         f.ai = None
         f.god = bool(cfg['sandbox']['god']) if self.mode == 'sandbox' else False
+        if self.rules is None or self.rules.custom_loadout:
+            f.set_loadout(cfg['loadout'])
         if getattr(self, 'player_snap', None):
             f.apply_snapshot(self.player_snap)
             self.player_snap = None
@@ -521,6 +527,30 @@ class Game:
         al, ar, up, dn = (self.down('aim_' + n) for n in ('left', 'right', 'up', 'down'))
         ka.cursor(sc, anchor, start, al, ar, up, dn)
 
+    def type_chat(self):
+        app = self.app
+        was = self.chat.active
+        sent = self.chat.feed(app.events)
+        if sent:
+            chat.submit(self, sent)
+        busy = was or self.chat.active
+        if busy:
+            app.pressed, app.clicked = set(), {}
+        self.draw_chat()
+        if self.mp is None:
+            app.world.pausephysics = self.chat.active
+            if self.chat.active:
+                self.finish_frame()
+                return True
+        return False
+
+    def draw_chat(self):
+        view = self.scene.view
+        if self.chat_o is None or getattr(self.chat_o, 'transform', None) is None:
+            self.chat_o = self.ui.add('', 2, view.height - 2, fg=(255, 255, 255), z=130, shadow=True)
+        self.chat_o.sy = view.height - 2
+        self.ui.text(self.chat_o, self.chat.line(view.width - 4))
+
     def neutral(self, pl):
         it = pl.intent
         for k in ('jump_held', 'jump', 'down', 'atk', 'atk_edge', 'kick', 'parry', 'reload', 'grenade', 'drop', 'ragdoll', 'use'):
@@ -560,7 +590,10 @@ class Game:
             self.open_pause()
             self.finish_frame()
             return
-        if self.menu is not None:
+        had_menu = self.menu is not None
+        if had_menu:
+            self.chat.active = False
+            self.draw_chat()
             for k in app.pressed:
                 if self.closed or self.menu is None:
                     break
@@ -575,6 +608,9 @@ class Game:
             live = self.menu is not None and (self.menu_kind == 'over' or (self.mp is not None and self.menu_kind == 'pause'))
             if not live:
                 self.finish_frame()
+                return
+        if not had_menu and self.menu is None and self.over is None and (self.chat.active or not (self.editor and self.editor.palette_open)):
+            if self.type_chat():
                 return
         if 'esc' in app.pressed and self.over is None and self.menu is None:
             if self.editor is not None and self.editor.palette_open:
@@ -601,10 +637,10 @@ class Game:
             self.calm = max(self.calm, CLK.sec(1.2))        # nobody shoots while the player is still dropping in
         elif self.calm > 0:
             self.calm -= 1
-        if self.editor is not None:
+        if self.editor is not None and not self.chat.active:
             self.editor.update()
         if pl and not pl.dead and not (self.editor and self.editor.free_cam):
-            if self.menu is None:
+            if self.menu is None and not self.chat.active:
                 self.player_input()
             else:
                 self.neutral(pl)
@@ -935,7 +971,8 @@ class Game:
             self.mp.carry()
         self.sfx.play('level_clear', 0.9)
         cfg.stat('levels')
-        cfg.data['stats']['best_depth'] = max(cfg.data['stats']['best_depth'], self.depth)
+        if not self.run.get('cheated'):
+            cfg.data['stats']['best_depth'] = max(cfg.data['stats']['best_depth'], self.depth)
         bonus = 500 + 100 * self.depth
         self.score += bonus
         carry = []
@@ -973,7 +1010,8 @@ class Game:
             cfg.stat('deaths')
         cfg.stat('runs') if self.mode == 'play' else None
         st = cfg.data['stats']
-        st['best_score'] = max(st.get('best_score', 0), self.score)
+        if not self.run.get('cheated'):
+            st['best_score'] = max(st.get('best_score', 0), self.score)
         st['best_depth'] = max(st.get('best_depth', 0), self.depth)
         st['playtime'] += self.run['time']
         if self.mode == 'play' and self.slot is not None:
@@ -1210,7 +1248,7 @@ class Game:
         self.hud = {}
         self.vitals = Hud(ui, self.scene)
         self.hud['hint'] = ui.add('', 40, 3, fg=(255, 255, 140), z=120, font=ft.BODY, shadow=True)
-        self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.PLAIN, shadow=True) for i in range(4)]
+        self.hud['logs'] = [ui.add('', 1, 0, z=120, font=ft.PLAIN, shadow=True) for i in range(6)]
         self.hud['bar'] = ui.add('', 1, self.scene.view.height - 1, fg=rgb(t['accent'], 0.8), z=120)
         self.hud['goal'] = ui.add('', 1, 0, fg=(255, 230, 120), z=120, font=ft.COMPACT, shadow=True)
         self.hud['cross'] = ui.add('\u254b', 0, 0, fg=(255, 255, 255), z=130)
